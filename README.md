@@ -34,10 +34,10 @@ This example uses Swift Graphs with all traits enabled. A change that exposes Di
 
 ## Getting started
 
-Add the local package to your manifest and its product to your test target. Keep your library under test as a dependency of that target too.
+Use Swift 6.2 or newer on a macOS or Linux host with SourceKit installed. Add the package to your manifest and its product to your test target. Keep your library under test as a dependency of that target too.
 
 ```swift
-.package(path: "../swift-completion-testing")
+.package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.1.0")
 ```
 
 ```swift
@@ -71,7 +71,7 @@ The default comparison sorts and deduplicates entries after filtering. Choose a 
 
 Use `matching: \.isStaticMethod` for static factories or `matching: \.isEnumCase` for cases. A custom predicate such as `matching: { $0.module == "MyLibrary" }` can narrow other contexts. The unfiltered results can include associated types, operators, and instance methods.
 
-For individual checks, `completions(in:imports:flags:)` returns the original order and preserves overloads.
+For individual checks, `completions(in:mode:imports:flags:)` returns the original order and preserves overloads.
 
 ```swift
 @Test func noRouteFactories() throws {
@@ -86,11 +86,55 @@ For individual checks, `completions(in:imports:flags:)` returns the original ord
 }
 ```
 
-## Scope
+## Sharing test settings
 
-- Run tests on the host. Tested with Swift 6.3.3 and SwiftPM on macOS. The Linux loader is experimental.
-- The package locates the active toolchain and the test runner’s SwiftPM `Modules` directory. Pass additional compiler options through `flags`, for example `["-I", moduleDirectory, "-D", "EXPERIMENTAL"]`. Xcode build settings, C module maps, and macro plugins may need explicit flags.
-- Each query writes an isolated temporary Swift file, removes the marker, and sends its UTF-8 byte offset to `source.request.codecomplete`. Inline snapshots fail on a missing or repeated marker, a SourceKit error, or a completely empty response. A filter that excludes every returned item renders `(none)`.
-- SourceKit can suggest a declaration even when the completed expression fails to type-check. Xcode can also filter and reorder suggestions. Pin your toolchain when testing exact output. Use [CompilationTesting](https://github.com/pointfreeco/swift-compilation-testing) for compiler diagnostics.
+Set defaults for a suite with `.completion`. Individual tests and nested suites inherit them. Use `.main` (the default) for top-level expressions and `.library` for declarations.
 
-The snapshot recorder and diff come from [Point-Free’s InlineSnapshotTesting](https://github.com/pointfreeco/swift-snapshot-testing). The completion query uses the toolchain’s [SourceKit C API](https://github.com/swiftlang/swift/blob/main/tools/SourceKit/tools/sourcekitd/include/sourcekitd/sourcekitd.h).
+```swift
+@Suite(.completion(mode: .library, format: .names, imports: ["Graphs"], record: .never))
+struct Algorithms {
+    @Test func spanningTrees() {
+        assertCompletions(matching: \.isStaticMethod) {
+            """
+            func client(_ graph: WeightedGraph<Int, UInt>) {
+                _ = graph.minimumSpanningTree(using: .#^HERE^#)
+            }
+            """
+        } matches: {
+            """
+            boruvka
+            kruskal
+            prim
+            """
+        }
+    }
+}
+```
+
+You can also configure a single test with `@Test(.completion(...))` or wrap a synchronous or asynchronous operation in `withCompletionTesting`. Imports and flags accumulate. The innermost explicit mode, format or recording policy wins.
+
+```swift
+let choices = try withCompletionTesting(flags: [.languageMode(.v6), .define("EXPERIMENTAL")]) {
+    try completions(in: """
+        enum Style {
+            case plain
+            #if EXPERIMENTAL
+            case vivid
+            #endif
+        }
+        let style: Style = .#^HERE^#
+        """)
+}
+```
+
+Flags apply to the snippet. To change the API of an imported module, build that module with the desired settings. [Configuring completion tests](Sources/CompletionTesting/CompletionTesting.docc/Configuration.md) covers search paths, macros and recording policies.
+
+## What a snapshot guarantees
+
+Each query removes exactly one `#^HERE^#` marker, writes a temporary Swift file and sends the UTF-8 byte offset to SourceKit. A missing or repeated marker, a SourceKit error or a completely empty response fails the assertion. If the predicate excludes every suggestion, the snapshot contains `(none)`.
+
+SourceKit can suggest a declaration even when the completed expression fails to type-check. Xcode can also filter and reorder suggestions. Pin your toolchain when comparing exact output. Use [CompilationTesting](https://github.com/pointfreeco/swift-compilation-testing) for compiler diagnostics.
+
+## Credits
+
+The recorder and diffs come from [Point-Free’s InlineSnapshotTesting](https://github.com/pointfreeco/swift-snapshot-testing). Compiler flags and module discovery adapt code from [CompilationTesting](https://github.com/pointfreeco/swift-compilation-testing) under its [MIT license](LICENSE-Point-Free). Completion requests use the toolchain’s [SourceKit C API](https://github.com/swiftlang/swift/blob/main/tools/SourceKit/tools/sourcekitd/include/sourcekitd/sourcekitd.h).
