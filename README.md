@@ -1,108 +1,234 @@
 # CompletionTesting
 
-Test the choices a Swift developer sees after typing a dot. Place `1️⃣` where you want to invoke completion, then snapshot the suggestions from SourceKit.
+Test what developers discover as they type Swift. Place `1️⃣` at a completion point and compare SourceKit’s suggestions with an inline snapshot.
+
+Can you invite a teammate by email or by phone? Test what appears when someone types `invite(`.
 
 ```swift
 import CompletionTesting
 import Testing
 
-@Test func spanningTreeStrategies() {
-    assertCompletions(.names, imports: ["Graphs"], matching: \.isStaticMethod) {
+@Test func invitationOptions() {
+    assertCompletions {
         """
-        func client(_ graph: WeightedGraph<Int, UInt>) {
-            _ = graph.minimumSpanningTree(using: .1️⃣)
-        }
+        func invite(email: String) {}
+        func invite(phone: String) {}
+        invite(1️⃣)
         """
     } matches: {
         """
-        boruvka
-        kruskal
-        prim
+        email:
+        phone:
         """
     }
 }
 ```
 
-This example uses Swift Graphs with all traits enabled. A change that exposes Dijkstra at this call site produces a small diff.
+Adding `func invite(username: String)` changes what callers discover, even if every existing call still compiles. The test shows the new option in the diff.
 
 ```diff
- boruvka
-+dijkstra
- kruskal
- prim
+ email:
+ phone:
++username:
 ```
+
+[Get started](#getting-started) · [Compare two positions](#compare-two-positions) · [Test a prefix](#test-a-prefix) · [Choose snapshot detail](#choose-snapshot-detail) · [Find conflicting declarations](#find-conflicting-declarations)
 
 ## Getting started
 
-Use Swift 6.2 or newer on a macOS or Linux host with SourceKit installed. Add the package to your manifest and its product to your test target. Keep your library under test as a dependency of that target too.
+Use Swift 6.2 or newer on a macOS or Linux host with SourceKit installed. Add the package to your manifest.
 
 ```swift
 .package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.3.0")
 ```
 
+Add the product alongside the library under test in your test target’s dependencies.
+
 ```swift
 .product(name: "CompletionTesting", package: "swift-completion-testing")
 ```
 
-Start with just the source snippet. The default format is `.names`, which lists each distinct base name once.
+Import `CompletionTesting` and `Testing` in your test file. Start with just the snippet and let the library write the expected output.
 
 ```swift
-@Test func defaultFormatCollapsesOverloads() {
-    assertCompletions {
+@Test func deliveryOptions() {
+    assertCompletions(matching: \.isEnumCase) {
         """
-        struct Search {
-            static func shortest() -> Self { Self() }
-            static func shortest(limit: Int) -> Self { Self() }
-        }
-        let search: Search = .1️⃣
+        enum Delivery { case express, standard }
+        let method: Delivery = .1️⃣
         """
     }
 }
 ```
 
-Run `swift test`. The first run records a `matches` closure in the test file and reports a failure. Here the snapshot contains `init` and `shortest`. Review the recorded choices, then rerun the test. Use `record: .never` in CI to prevent writes and `record: .all` to refresh a snapshot deliberately.
+Run `swift test`. The first run records a `matches` closure containing `express` and `standard` and reports a failure. Review the snapshot, then rerun the test. Use `record: .never` in CI to prevent writes and `record: .all` to refresh a snapshot deliberately.
 
-## Checking several positions
+## Compare two positions
 
-Give each cursor a different number. A single cursor produces a plain list. With two or more, the recorder groups the suggestions by cursor in source order. The input is an ordinary Swift string, so you can keep using your existing snippet helpers.
+A draft can be sent. A sent message has a receipt. Both have a subject. Check both states in one test so an accidental move of `send()` to an unconstrained extension shows up immediately.
 
 ```swift
-@Test func strategies() {
-    assertCompletions(.names, imports: ["Graphs"], matching: \.isStaticMethod) {
+@Test func messageLifecycle() {
+    assertCompletions(.signatures, matching: { $0.declaringType == "Message" }) {
         """
-        func client(_ graph: WeightedGraph<Int, UInt>) {
-            _ = graph.minimumSpanningTree(using: .1️⃣)
-            _ = graph.topologicalSort(using: .2️⃣)
+        enum Draft {}
+        enum Sent {}
+        struct Message<State> { let subject: String }
+
+        extension Message where State == Draft {
+            func send() -> Message<Sent> { .init(subject: subject) }
         }
+
+        extension Message where State == Sent {
+            var receipt: Int { 42 }
+        }
+
+        let draft = Message<Draft>(subject: "Hello")
+        draft.1️⃣
+        draft.send().2️⃣
         """
     } matches: {
         """
         1️⃣
-        boruvka
-        kruskal
-        prim
+        send() → Message<Sent>
+        subject → String
 
         2️⃣
-        dfs
-        kahn
+        receipt → Int
+        subject → String
         """
     }
 }
 ```
 
-Use digit keycaps `0️⃣` through `9️⃣` in code. Keycaps inside comments, string text and regex literals stay intact. For each query, the other positions become editor placeholders. Use separate snippets when one position needs a concrete choice at another.
+A single cursor produces a plain list. Multiple cursors label their own sections in source order. The predicate above keeps declarations on `Message`, so the snapshot includes both properties and methods and skips the `self` keyword.
 
-Use a single cursor with `completions(in:)` to inspect the raw results.
+Use a different keycap from `0️⃣` through `9️⃣` at each position. Keycaps inside comments, string text and regex literals stay intact. For each query, the other positions become editor placeholders. Use separate snippets when one position needs a concrete choice at another.
 
-## Choosing your own placeholders
+## Check a type or a local variable
 
-Set `placeholders` to replace the numbered emoji. A single placeholder works with any ordinary string helper.
+A type annotation or an expression can bring hundreds of names into scope. Use `completions(in:)` with a single cursor to check just the suggestion you care about. The raw results preserve SourceKit’s order and overloads.
+
+```swift
+@Test func shippingAddressInScope() throws {
+    let types = try completions(in: """
+        struct ShippingAddress {}
+        let address: 1️⃣
+        """)
+    #expect(types.contains { $0.name == "ShippingAddress" })
+
+    let values = try completions(in: """
+        func ship() {
+            let shippingAddress = "Budapest"
+            _ = 1️⃣
+        }
+        """)
+    #expect(values.contains { $0.name == "shippingAddress" && $0.typeName == "String" })
+}
+```
+
+## Test a prefix
+
+Version 0.3.0 queries SourceKit at the cursor. In `fu1️⃣`, the cursor comes *after* `fu`, which can produce no suggestions. To check names starting with `fu`, put the cursor where the word begins and filter the results.
+
+```swift
+@Test func functionKeyword() {
+    assertCompletions(matching: { $0.baseName.hasPrefix("fu") }) {
+        "1️⃣"
+    } matches: {
+        "func"
+    }
+}
+```
+
+To keep `fu1️⃣` visible in the snippet, pass `placeholders: ["fu1️⃣"]` and use the same predicate. This removes the whole marker before the query. The predicate performs a literal prefix check. Xcode’s fuzzy matching and ranking can differ.
+
+## Choose snapshot detail
+
+Snapshots filter suggestions first, then sort and deduplicate the rendered lines. Choose how much of each suggestion matters to your test.
+
+| Format | Example | What changes the snapshot |
+| --- | --- | --- |
+| `.names` (default) | `limited` | Adding or removing a base name |
+| `.labels` | `limited(to:)` | Changing argument labels |
+| `.signatures` | `limited(to: Int) → Search` | Changing displayed parameter, result or property types |
+
+For example, these overloads share both a base name and an argument label. Only `.signatures` distinguishes the two parameter types.
+
+```swift
+@Test func limitTypes() {
+    assertCompletions(.signatures, matching: \.isStaticMethod) {
+        """
+        struct Search {
+            static func limited(to value: Int) -> Self { Self() }
+            static func limited(to value: Double) -> Self { Self() }
+        }
+        let search: Search = .1️⃣
+        """
+    } matches: {
+        """
+        limited(to: Double) → Search
+        limited(to: Int) → Search
+        """
+    }
+}
+```
+
+## Test an imported library
+
+Pass `imports` to write the snippet from a client’s perspective. This example uses [Swift Graphs](https://github.com/tevelee/swift-graphs) with all traits enabled. A client choosing a minimum spanning tree algorithm should see Borůvka, Kruskal and Prim. If Dijkstra appears here, the snapshot catches it.
+
+```swift
+@Test func spanningTreeStrategies() {
+    assertCompletions(imports: ["Graphs"], matching: \.isStaticMethod) {
+        """
+        func client(_ graph: WeightedGraph<Int, UInt>) {
+            _ = graph.minimumSpanningTree(using: .1️⃣)
+        }
+        """
+    } matches: {
+        """
+        boruvka
+        kruskal
+        prim
+        """
+    }
+}
+```
+
+To check everything the library adds to a value, put the cursor at `graph.1️⃣` and use `matching: { $0.module == "Graphs" }`. This excludes suggestions from the Swift standard library.
+
+## Find conflicting declarations
+
+Two protocol extensions can offer the same suggestion. With `origins: .conflicts`, the snapshot names the scopes behind it. For example, Swift Graphs offers two ways to construct `dijkstra(weight:)` for a shortest paths query.
+
+```swift
+@Test func dijkstraFactories() {
+    assertCompletions(.labels, origins: .conflicts, imports: ["Graphs"], matching: { $0.baseName == "dijkstra" }) {
+        """
+        func client(_ graph: WeightedGraph<Int, UInt>) {
+            _ = graph.shortestPaths(from: 0, using: .1️⃣)
+        }
+        """
+    } matches: {
+        "dijkstra(weight:) // AllShortestPathsAlgorithm (Graphs), SingleSourceShortestPathAlgorithm (Graphs)"
+    }
+}
+```
+
+With `.names`, conflicts share a base name. With `.labels` or `.signatures`, they share a name and argument labels. Use `.signatures` to see the declaration beside each distinct signature. The comparison runs after filtering, independently for each cursor. Overloads from a single scope stay unannotated in conflict mode.
+
+Choose `.always` to show all available origins or `.never` (the default) to omit them. The comments are part of the snapshot, so a change in declaring protocol can fail the test.
+
+For custom checks, inspect `Completion.declaringType` and `Completion.module`. SourceKit may omit a declaration identifier. When the enclosing type or protocol cannot be recovered, the snapshot uses the module if available and otherwise omits the comment. The displayed result type can differ from the declaring type.
+
+## Choose your own placeholders
+
+Set `placeholders` to replace the numbered emoji. Use a single character for a short query or name each position to make a longer snapshot easier to read.
 
 ```swift
 let items = try completions(in: "let value: Double = .|", placeholders: ["|"])
 ```
-
-With multiple positions, the strings you choose also label the recorded sections.
 
 ```swift
 @Test func directionsAndVehicles() {
@@ -131,99 +257,24 @@ Use `@Suite(.completion(placeholders: ["|"]))` to share a convention across test
 
 Choose distinct, nonempty single-line strings that stand out from your code. Placeholders match literally, and the longest match wins when one is a prefix of another. Each placeholder can appear once in code. The list may include unused placeholders.
 
-When upgrading from 0.2.0, replace `#^HERE^#` with `1️⃣` or pass `placeholders: ["#^HERE^#"]` to keep existing snippets.
-
-## Choosing the level of detail
-
-The default comparison sorts and deduplicates entries after filtering. To keep the argument labels in snapshots recorded with the 0.2.0 default, pass `.labels` or use `@Suite(.completion(format: .labels))`.
-
-| Format | Example | Catches |
-| --- | --- | --- |
-| `.names` (default) | `shortest` | A new or missing operation |
-| `.labels` | `shortest(limit:)` | A change to argument labels |
-| `.signatures` | `shortest(limit: Int) → Route` | Changes in the displayed parameter and result types |
-
-Use `matching: \.isStaticMethod` for static factories or `matching: \.isEnumCase` for cases. A custom predicate such as `matching: { $0.module == "MyLibrary" }` can narrow other contexts. The unfiltered results can include associated types, operators, and instance methods.
-
-Use `.signatures` when two overloads share the same labels. For example, `.labels` records one line for `limited(to:)`, while `.signatures` keeps both parameter types.
-
-```swift
-@Test func limitTypes() {
-    assertCompletions(.signatures, matching: \.isStaticMethod) {
-        """
-        struct Search {
-            static func limited(to value: Int) -> Self { Self() }
-            static func limited(to value: Double) -> Self { Self() }
-        }
-        let search: Search = .1️⃣
-        """
-    } matches: {
-        """
-        limited(to: Double) → Search
-        limited(to: Int) → Search
-        """
-    }
-}
-```
-
-For individual checks, `completions(in:mode:placeholders:imports:flags:)` returns the original order and preserves overloads.
-
-```swift
-@Test func noRouteFactories() throws {
-    let source = """
-        func client(_ graph: WeightedGraph<Int, UInt>) {
-            _ = graph.minimumSpanningTree(using: .1️⃣)
-        }
-        """
-    let choices = try completions(in: source, imports: ["Graphs"]).filter(\.isStaticMethod)
-    #expect(choices.contains { $0.baseName == "prim" })
-    #expect(!choices.contains { $0.baseName == "dijkstra" })
-}
-```
-
-## Finding the declaration behind a suggestion
-
-Use `origins: .conflicts` when different protocols contribute the same suggestion. The snapshot keeps the format you chose and adds a comment to the affected entries. For example, two protocol extensions in Swift Graphs offer `dijkstra(weight:)` at this call site.
-
-```swift
-@Test func dijkstraFactories() {
-    assertCompletions(.labels, origins: .conflicts, imports: ["Graphs"], matching: { $0.baseName == "dijkstra" }) {
-        """
-        func client(_ graph: WeightedGraph<Int, UInt>) {
-            _ = graph.shortestPaths(from: 0, using: .1️⃣)
-        }
-        """
-    } matches: {
-        "dijkstra(weight:) // AllShortestPathsAlgorithm (Graphs), SingleSourceShortestPathAlgorithm (Graphs)"
-    }
-}
-```
-
-With `.names`, conflicts share a base name. With `.labels` or `.signatures`, they share a name and argument labels. The latter preserves separate signatures and shows the declaration beside each one. The comparison runs after filtering, independently for each cursor. Overloads from a single scope stay unannotated in conflict mode.
-
-Choose `.always` to show all available origins or `.never` (the default) to omit them. You can also set `@Suite(.completion(origins: .conflicts))`. The comments are part of the snapshot, so a change in declaring protocol can fail the test.
-
-For custom checks, inspect `Completion.declaringType` and `Completion.module`. SourceKit may omit a declaration identifier. When the enclosing type or protocol cannot be recovered, the snapshot uses the module if available and otherwise omits the comment. The displayed result type can differ from the declaring type.
-
-## Sharing test settings
+## Share test settings
 
 Set defaults for a suite with `.completion`. Individual tests and nested suites inherit them. Use `.main` (the default) for top-level expressions and `.library` for declarations.
 
 ```swift
-@Suite(.completion(mode: .library, format: .names, imports: ["Graphs"], record: .never))
+@Suite(.completion(mode: .library, format: .labels, imports: ["Graphs"], record: .never))
 struct Algorithms {
-    @Test func spanningTrees() {
+    @Test func topologicalSort() {
         assertCompletions(matching: \.isStaticMethod) {
             """
             func client(_ graph: WeightedGraph<Int, UInt>) {
-                _ = graph.minimumSpanningTree(using: .1️⃣)
+                _ = graph.topologicalSort(using: .1️⃣)
             }
             """
         } matches: {
             """
-            boruvka
-            kruskal
-            prim
+            dfs()
+            kahn()
             """
         }
     }
@@ -253,6 +304,11 @@ Flags apply to the snippet. To change the API of an imported module, build that 
 Each query removes the active cursor, writes a temporary Swift file and sends the UTF-8 byte offset to SourceKit. Missing or duplicate cursors, SourceKit errors and completely empty responses fail the assertion. If the predicate excludes every suggestion, the snapshot contains `(none)`.
 
 SourceKit can suggest a declaration even when the completed expression fails to type-check. Xcode can also filter and reorder suggestions. Pin your toolchain when comparing exact output. Use [CompilationTesting](https://github.com/pointfreeco/swift-compilation-testing) for compiler diagnostics.
+
+## Upgrading from 0.2.0
+
+- To keep the previous default, pass `.labels` or use `@Suite(.completion(format: .labels))`.
+- Replace `#^HERE^#` with `1️⃣` or pass `placeholders: ["#^HERE^#"]` to keep existing snippets.
 
 ## Credits
 
