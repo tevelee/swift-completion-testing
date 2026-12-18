@@ -37,14 +37,14 @@ This example uses Swift Graphs with all traits enabled. A change that exposes Di
 Use Swift 6.2 or newer on a macOS or Linux host with SourceKit installed. Add the package to your manifest and its product to your test target. Keep your library under test as a dependency of that target too.
 
 ```swift
-.package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.2.0")
+.package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.3.0")
 ```
 
 ```swift
 .product(name: "CompletionTesting", package: "swift-completion-testing")
 ```
 
-Start with just the source snippet. The default format in this checkout is `.names`, which lists each distinct base name once. On version 0.2.0, use `assertCompletions(.names)` for the same result.
+Start with just the source snippet. The default format is `.names`, which lists each distinct base name once.
 
 ```swift
 @Test func defaultFormatCollapsesOverloads() {
@@ -130,6 +130,8 @@ With multiple positions, the strings you choose also label the recorded sections
 Use `@Suite(.completion(placeholders: ["|"]))` to share a convention across tests. The innermost explicit list wins. Pass `defaultCompletionPlaceholders` to restore the numbered emoji or `defaultCompletionPlaceholders + ["|"]` to accept either spelling.
 
 Choose distinct, nonempty single-line strings that stand out from your code. Placeholders match literally, and the longest match wins when one is a prefix of another. Each placeholder can appear once in code. The list may include unused placeholders.
+
+When upgrading from 0.2.0, replace `#^HERE^#` with `1️⃣` or pass `placeholders: ["#^HERE^#"]` to keep existing snippets.
 
 ## Choosing the level of detail
 
