@@ -31,6 +31,8 @@ The single ASCII marker `#^HERE^#` also works. Use one marker style per snippet.
 
 Snapshots sort and deduplicate the selected entries. Query the raw results if order or overload counts matter. Xcode can apply additional filters to SourceKit results.
 
+Set `origins: .conflicts` to show the declaring types or protocols when different scopes offer the same suggestion. For example, `search(limit:) // Unweighted, Weighted` means that two declarations contributed to the recorded line. Choose `.always` for every available origin or `.never` to omit the comments. Inspect ``Completion/declaringType`` for the enclosing type of an individual suggestion.
+
 ## Topics
 
 ### Checking suggestions
@@ -39,6 +41,7 @@ Snapshots sort and deduplicate the selected entries. Query the raw results if or
 - ``completions(in:mode:imports:flags:)``
 - ``Completion``
 - ``CompletionFormat``
+- ``CompletionOrigins``
 
 ### Sharing settings
 

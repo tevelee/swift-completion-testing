@@ -89,6 +89,11 @@ func query(_ input: CompletionInput, mode: CompletionMode, flags: [CompletionFla
         key.offset: \(input.offset)
         key.compilerargs: \(try quoted(arguments))
         """
+    let response: Response = try send(yaml)
+    return resolvingDeclarationTypes(response.results)
+}
+
+private func send<Value: Decodable>(_ yaml: String) throws -> Value {
     var error: UnsafeMutablePointer<CChar>?
     guard let json = ct_sourcekit_request(yaml, &error) else {
         defer { free(error) }
@@ -96,5 +101,54 @@ func query(_ input: CompletionInput, mode: CompletionMode, flags: [CompletionFla
     }
     defer { free(json) }
     let data = Data(bytes: json, count: strlen(json))
-    return try JSONDecoder().decode(Response.self, from: data).results
+    return try JSONDecoder().decode(Value.self, from: data)
+}
+
+private struct DemangledNames: Decodable {
+    let results: [Symbol]
+    enum CodingKeys: String, CodingKey { case results = "key.results" }
+
+    struct Symbol: Decodable {
+        let name: String?
+        enum CodingKeys: String, CodingKey { case name = "key.name" }
+    }
+}
+
+private func resolvingDeclarationTypes(_ results: [Completion]) -> [Completion] {
+    var indices: [Int] = []
+    var symbols: [String] = []
+    for (index, item) in results.enumerated() {
+        // SourceKit lists the declaration first, followed by any requirements it implements.
+        guard let usr = item.associatedUSRs?.split(separator: " ").first, usr.hasPrefix("s:") else { continue }
+        indices.append(index)
+        symbols.append("$s" + usr.dropFirst(2))
+    }
+
+    // One batch per cursor. Older toolchains may omit USRs or lack demangling support.
+    guard !symbols.isEmpty, let names = try? quoted(symbols) else { return results }
+    let request = """
+        key.request: source.request.demangle
+        key.simplified: 1
+        key.names: \(names)
+        """
+    guard let response: DemangledNames = try? send(request), response.results.count == indices.count else {
+        return results
+    }
+    var items = results
+    for (index, symbol) in zip(indices, response.results) {
+        guard let name = symbol.name else { continue }
+        items[index].declaringType = declarationOwner(of: name, member: results[index].baseName)
+    }
+    return items
+}
+
+/// Simplified Swift symbols look like "static Outer.Search.find<A>(using:)".
+private func declarationOwner(of symbol: String, member: String) -> String? {
+    let declaration = symbol.hasPrefix("static ") ? symbol.dropFirst("static ".count) : symbol[...]
+    let path = declaration.prefix { $0 != "(" }
+    let components = path.split(separator: ".").map { $0.prefix { $0 != "<" } }
+    guard components.count > 1, components.last == Substring(member),
+        components.allSatisfy({ !$0.isEmpty && !$0.contains(where: \.isWhitespace) })
+    else { return nil }
+    return components.dropLast().joined(separator: ".")
 }

@@ -19,16 +19,17 @@ struct Configuration: Sendable {
 
     var mode: CompletionMode = .main
     var format: CompletionFormat = .labels
+    var origins: CompletionOrigins = .never
     var imports: [String] = []
     var flags: [CompletionFlag] = []
     var record: CompletionRecording?
 
     func appending(
-        mode: CompletionMode?, format: CompletionFormat?, imports: [String],
+        mode: CompletionMode?, format: CompletionFormat?, origins: CompletionOrigins?, imports: [String],
         flags: [CompletionFlag], record: CompletionRecording?
     ) -> Self {
         Self(
-            mode: mode ?? self.mode, format: format ?? self.format,
+            mode: mode ?? self.mode, format: format ?? self.format, origins: origins ?? self.origins,
             imports: self.imports + imports, flags: self.flags + flags, record: record ?? self.record
         )
     }
@@ -38,13 +39,14 @@ struct Configuration: Sendable {
 public func withCompletionTesting<T>(
     mode: CompletionMode? = nil,
     format: CompletionFormat? = nil,
+    origins: CompletionOrigins? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = [],
     record: CompletionRecording? = nil,
     operation: () throws -> T
 ) rethrows -> T {
     let config = Configuration.current.appending(
-        mode: mode, format: format, imports: imports, flags: flags, record: record)
+        mode: mode, format: format, origins: origins, imports: imports, flags: flags, record: record)
     return try Configuration.$current.withValue(config, operation: operation)
 }
 
@@ -52,6 +54,7 @@ public func withCompletionTesting<T>(
 public func withCompletionTesting<T>(
     mode: CompletionMode? = nil,
     format: CompletionFormat? = nil,
+    origins: CompletionOrigins? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = [],
     record: CompletionRecording? = nil,
@@ -59,7 +62,7 @@ public func withCompletionTesting<T>(
     operation: () async throws -> T
 ) async rethrows -> T {
     let config = Configuration.current.appending(
-        mode: mode, format: format, imports: imports, flags: flags, record: record)
+        mode: mode, format: format, origins: origins, imports: imports, flags: flags, record: record)
     return try await Configuration.$current.withValue(config, operation: operation, isolation: isolation)
 }
 
@@ -68,11 +71,12 @@ extension Trait where Self == CompletionTrait {
     public static func completion(
         mode: CompletionMode? = nil,
         format: CompletionFormat? = nil,
+        origins: CompletionOrigins? = nil,
         imports: [String] = [],
         flags: [CompletionFlag] = [],
         record: CompletionRecording? = nil
     ) -> Self {
-        CompletionTrait(mode: mode, format: format, imports: imports, flags: flags, record: record)
+        CompletionTrait(mode: mode, format: format, origins: origins, imports: imports, flags: flags, record: record)
     }
 }
 
@@ -81,6 +85,7 @@ public struct CompletionTrait: SuiteTrait, TestTrait, TestScoping {
     public let isRecursive = true
     let mode: CompletionMode?
     let format: CompletionFormat?
+    let origins: CompletionOrigins?
     let imports: [String]
     let flags: [CompletionFlag]
     let record: CompletionRecording?
@@ -88,7 +93,9 @@ public struct CompletionTrait: SuiteTrait, TestTrait, TestScoping {
     public func provideScope(
         for test: Test, testCase: Test.Case?, performing function: () async throws -> Void
     ) async throws {
-        try await withCompletionTesting(mode: mode, format: format, imports: imports, flags: flags, record: record) {
+        try await withCompletionTesting(
+            mode: mode, format: format, origins: origins, imports: imports, flags: flags, record: record
+        ) {
             try await function()
         }
     }

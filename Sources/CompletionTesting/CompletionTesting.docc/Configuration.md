@@ -20,7 +20,7 @@ Use a directory URL with `.frameworkPath` or `.headerSearchPath`, a file URL wit
 
 ## Share settings
 
-Scope defaults with `@Suite(.completion(...))`, `@Test(.completion(...))` or `withCompletionTesting`. Child tasks inherit the settings. Nested scopes append imports and flags and inherit any omitted format, mode or recording policy. A query can override the mode to allow executable statements in a suite of library snippets.
+Scope defaults with `@Suite(.completion(...))`, `@Test(.completion(...))` or `withCompletionTesting`. Child tasks inherit the settings. Nested scopes append imports and flags and inherit any omitted format, origin setting, mode or recording policy. A query can override the mode to allow executable statements in a suite of library snippets.
 
 ```swift
 @Suite(.completion(mode: .library, record: .never))

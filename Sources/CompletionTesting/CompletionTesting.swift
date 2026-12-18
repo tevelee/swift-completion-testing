@@ -11,6 +11,9 @@ public struct Completion: Decodable, Sendable {
     public let kind: String
     public let module: String?
     public let typeName: String?
+    /// The enclosing Swift type or protocol, including any enclosing types, when available.
+    public internal(set) var declaringType: String?
+    let associatedUSRs: String?
 
     private enum CodingKeys: String, CodingKey {
         case name = "key.name"
@@ -18,6 +21,7 @@ public struct Completion: Decodable, Sendable {
         case kind = "key.kind"
         case module = "key.modulename"
         case typeName = "key.typename"
+        case associatedUSRs = "key.associated_usrs"
     }
 
     /// The name without argument labels, useful when overloads represent one choice.
@@ -74,6 +78,7 @@ public enum CompletionFormat: Sendable {
 ///
 /// Place `1️⃣` at a completion point. Add `2️⃣`, `3️⃣` and so on to check other
 /// positions in the same snippet. Each cursor gets its own section in source order.
+/// Pass `origins: .conflicts` to annotate suggestions from competing declarations.
 /// The single ASCII marker `#^HERE^#` is also supported.
 ///
 /// Omit `matches` on the first run to record the expected suggestions. Use
@@ -81,6 +86,7 @@ public enum CompletionFormat: Sendable {
 /// to prevent edits, or `record: .all` to refresh a snapshot.
 public func assertCompletions(
     _ format: CompletionFormat? = nil,
+    origins: CompletionOrigins? = nil,
     mode: CompletionMode? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = [],
@@ -105,7 +111,7 @@ public func assertCompletions(
                     "SourceKit returned no suggestions at \(input.marker). Check imports, compiler flags and cursor placement."
                 )
             }
-            let lines = Set(results.filter(include).map((format ?? config.format).render))
+            let lines = (origins ?? config.origins).lines(for: results.filter(include), format: format ?? config.format)
             let body = lines.isEmpty ? "(none)" : lines.sorted().joined(separator: "\n")
             return inputs.count == 1 ? body : "\(input.marker)\n\(body)"
         }.joined(separator: "\n\n")

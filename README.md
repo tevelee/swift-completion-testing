@@ -139,6 +139,30 @@ For individual checks, `completions(in:mode:imports:flags:)` returns the origina
 }
 ```
 
+## Finding the declaration behind a suggestion
+
+Use `origins: .conflicts` when different protocols contribute the same suggestion. The snapshot keeps the format you chose and adds a comment to the affected entries. For example, two protocol extensions in Swift Graphs offer `dijkstra(weight:)` at this call site.
+
+```swift
+@Test func dijkstraFactories() {
+    assertCompletions(.labels, origins: .conflicts, imports: ["Graphs"], matching: { $0.baseName == "dijkstra" }) {
+        """
+        func client(_ graph: WeightedGraph<Int, UInt>) {
+            _ = graph.shortestPaths(from: 0, using: .1️⃣)
+        }
+        """
+    } matches: {
+        "dijkstra(weight:) // AllShortestPathsAlgorithm (Graphs), SingleSourceShortestPathAlgorithm (Graphs)"
+    }
+}
+```
+
+With `.names`, conflicts share a base name. With `.labels` or `.signatures`, they share a name and argument labels. The latter preserves separate signatures and shows the declaration beside each one. The comparison runs after filtering, independently for each cursor. Overloads from a single scope stay unannotated in conflict mode.
+
+Choose `.always` to show all available origins or `.never` (the default) to omit them. You can also set `@Suite(.completion(origins: .conflicts))`. The comments are part of the snapshot, so a change in declaring protocol can fail the test.
+
+For custom checks, inspect `Completion.declaringType` and `Completion.module`. SourceKit may omit a declaration identifier. When the enclosing type or protocol cannot be recovered, the snapshot uses the module if available and otherwise omits the comment. The displayed result type can differ from the declaring type.
+
 ## Sharing test settings
 
 Set defaults for a suite with `.completion`. Individual tests and nested suites inherit them. Use `.main` (the default) for top-level expressions and `.library` for declarations.
@@ -164,7 +188,7 @@ struct Algorithms {
 }
 ```
 
-You can also configure a single test with `@Test(.completion(...))` or wrap a synchronous or asynchronous operation in `withCompletionTesting`. Imports and flags accumulate. The innermost explicit mode, format or recording policy wins.
+You can also configure a single test with `@Test(.completion(...))` or wrap a synchronous or asynchronous operation in `withCompletionTesting`. Imports and flags accumulate. The innermost explicit mode, format, origin setting or recording policy wins.
 
 ```swift
 let choices = try withCompletionTesting(flags: [.languageMode(.v6), .define("EXPERIMENTAL")]) {
