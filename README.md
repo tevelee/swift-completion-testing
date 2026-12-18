@@ -34,12 +34,10 @@ This example uses Swift Graphs with all traits enabled. A change that exposes Di
 
 ## Getting started
 
-Version 0.1.0 uses `#^HERE^#` for one cursor. Numbered cursors are available in this checkout.
-
 Use Swift 6.2 or newer on a macOS or Linux host with SourceKit installed. Add the package to your manifest and its product to your test target. Keep your library under test as a dependency of that target too.
 
 ```swift
-.package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.1.0")
+.package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.2.0")
 ```
 
 ```swift
@@ -53,7 +51,7 @@ Start with a test that omits the `matches` closure.
     assertCompletions(matching: \.isEnumCase) {
         """
         enum Direction { case north, south, east, west }
-        let heading: Direction = .#^HERE^#
+        let heading: Direction = .1️⃣
         """
     }
 }
@@ -105,13 +103,34 @@ The default comparison sorts and deduplicates entries after filtering. Choose a 
 
 Use `matching: \.isStaticMethod` for static factories or `matching: \.isEnumCase` for cases. A custom predicate such as `matching: { $0.module == "MyLibrary" }` can narrow other contexts. The unfiltered results can include associated types, operators, and instance methods.
 
+Use `.signatures` when two overloads share the same labels. For example, `.labels` records one line for `limited(to:)`, while `.signatures` keeps both parameter types.
+
+```swift
+@Test func limitTypes() {
+    assertCompletions(.signatures, matching: \.isStaticMethod) {
+        """
+        struct Search {
+            static func limited(to value: Int) -> Self { Self() }
+            static func limited(to value: Double) -> Self { Self() }
+        }
+        let search: Search = .1️⃣
+        """
+    } matches: {
+        """
+        limited(to: Double) → Search
+        limited(to: Int) → Search
+        """
+    }
+}
+```
+
 For individual checks, `completions(in:mode:imports:flags:)` returns the original order and preserves overloads.
 
 ```swift
 @Test func noRouteFactories() throws {
     let source = """
         func client(_ graph: WeightedGraph<Int, UInt>) {
-            _ = graph.minimumSpanningTree(using: .#^HERE^#)
+            _ = graph.minimumSpanningTree(using: .1️⃣)
         }
         """
     let choices = try completions(in: source, imports: ["Graphs"]).filter(\.isStaticMethod)
@@ -131,7 +150,7 @@ struct Algorithms {
         assertCompletions(matching: \.isStaticMethod) {
             """
             func client(_ graph: WeightedGraph<Int, UInt>) {
-                _ = graph.minimumSpanningTree(using: .#^HERE^#)
+                _ = graph.minimumSpanningTree(using: .1️⃣)
             }
             """
         } matches: {
@@ -156,7 +175,7 @@ let choices = try withCompletionTesting(flags: [.languageMode(.v6), .define("EXP
             case vivid
             #endif
         }
-        let style: Style = .#^HERE^#
+        let style: Style = .1️⃣
         """)
 }
 ```
