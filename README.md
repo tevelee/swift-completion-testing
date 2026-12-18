@@ -44,20 +44,23 @@ Use Swift 6.2 or newer on a macOS or Linux host with SourceKit installed. Add th
 .product(name: "CompletionTesting", package: "swift-completion-testing")
 ```
 
-Start with a test that omits the `matches` closure.
+Start with just the source snippet. The default format in this checkout is `.names`, which lists each distinct base name once. On version 0.2.0, use `assertCompletions(.names)` for the same result.
 
 ```swift
-@Test func directions() {
-    assertCompletions(matching: \.isEnumCase) {
+@Test func defaultFormatCollapsesOverloads() {
+    assertCompletions {
         """
-        enum Direction { case north, south, east, west }
-        let heading: Direction = .1️⃣
+        struct Search {
+            static func shortest() -> Self { Self() }
+            static func shortest(limit: Int) -> Self { Self() }
+        }
+        let search: Search = .1️⃣
         """
     }
 }
 ```
 
-Run `swift test`. The first run records a `matches` closure in the test file and reports a failure. Review the recorded choices, then rerun the test. Use `record: .never` in CI to prevent writes and `record: .all` to refresh a snapshot deliberately.
+Run `swift test`. The first run records a `matches` closure in the test file and reports a failure. Here the snapshot contains `init` and `shortest`. Review the recorded choices, then rerun the test. Use `record: .never` in CI to prevent writes and `record: .all` to refresh a snapshot deliberately.
 
 ## Checking several positions
 
@@ -130,12 +133,12 @@ Choose distinct, nonempty single-line strings that stand out from your code. Pla
 
 ## Choosing the level of detail
 
-The default comparison sorts and deduplicates entries after filtering. Choose a format that reflects what your API promises.
+The default comparison sorts and deduplicates entries after filtering. To keep the argument labels in snapshots recorded with the 0.2.0 default, pass `.labels` or use `@Suite(.completion(format: .labels))`.
 
 | Format | Example | Catches |
 | --- | --- | --- |
-| `.names` | `shortest` | A new or missing operation |
-| `.labels` (default) | `shortest(limit:)` | A change to argument labels |
+| `.names` (default) | `shortest` | A new or missing operation |
+| `.labels` | `shortest(limit:)` | A change to argument labels |
 | `.signatures` | `shortest(limit: Int) → Route` | Changes in the displayed parameter and result types |
 
 Use `matching: \.isStaticMethod` for static factories or `matching: \.isEnumCase` for cases. A custom predicate such as `matching: { $0.module == "MyLibrary" }` can narrow other contexts. The unfiltered results can include associated types, operators, and instance methods.

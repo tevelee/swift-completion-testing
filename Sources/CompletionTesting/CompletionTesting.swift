@@ -59,7 +59,7 @@ public func completions(
 
 /// The amount of detail to keep in an inline completion snapshot.
 public enum CompletionFormat: Sendable {
-    /// One entry per base name, such as `prim`.
+    /// One entry per base name, such as `prim`. This is the default.
     case names
     /// Keep argument labels, such as `prim(weight:)`.
     case labels
@@ -78,6 +78,9 @@ public enum CompletionFormat: Sendable {
 }
 
 /// Records or checks sorted, unique suggestions at one or more cursors.
+///
+/// By default, overloads share one entry per base name. Pass `.labels` or `.signatures`
+/// to include more detail, or set a format on the enclosing suite.
 ///
 /// Place `1️⃣` at a completion point. Add `2️⃣`, `3️⃣` and so on to check other
 /// positions in the same snippet. Each cursor gets its own section in source order.

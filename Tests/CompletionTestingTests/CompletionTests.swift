@@ -12,8 +12,25 @@ import Testing
     }
 }
 
+@Test func defaultFormatCollapsesOverloads() {
+    assertCompletions {
+        """
+        struct Search {
+            static func shortest() -> Self { Self() }
+            static func shortest(limit: Int) -> Self { Self() }
+        }
+        let search: Search = .1️⃣
+        """
+    } matches: {
+        """
+        init
+        shortest
+        """
+    }
+}
+
 @Test func overloadLabels() {
-    assertCompletions(imports: ["Fixture"], matching: \.isStaticMethod) {
+    assertCompletions(.labels, imports: ["Fixture"], matching: \.isStaticMethod) {
         "route(using: .1️⃣)"
     } matches: {
         """

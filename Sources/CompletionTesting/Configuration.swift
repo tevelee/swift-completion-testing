@@ -21,7 +21,7 @@ struct Configuration: Sendable {
     @TaskLocal static var current = Configuration()
 
     var mode: CompletionMode = .main
-    var format: CompletionFormat = .labels
+    var format: CompletionFormat = .names
     var origins: CompletionOrigins = .never
     var placeholders: [String] = defaultCompletionPlaceholders
     var imports: [String] = []

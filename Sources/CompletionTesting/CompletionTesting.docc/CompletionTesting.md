@@ -4,22 +4,25 @@ Check which Swift declarations appear at a particular point in client code.
 
 ## Overview
 
-Put `1️⃣` where a developer would invoke code completion. Omit the `matches` closure to let the first test run write a snapshot. Review the suggestions and run the test again.
+Put `1️⃣` where a developer would invoke code completion. The default `.names` format lists each base name once. Use `.labels` to distinguish argument labels or `.signatures` to include types. Omit the `matches` closure to let the first test run write a snapshot. Review the suggestions and run the test again.
 
 ```swift
 import CompletionTesting
 import Testing
 
-@Test func directions() {
-    assertCompletions(matching: \.isEnumCase) {
+@Test func defaultFormatCollapsesOverloads() {
+    assertCompletions {
         """
-        enum Direction { case north, south }
-        let heading: Direction = .1️⃣
+        struct Search {
+            static func shortest() -> Self { Self() }
+            static func shortest(limit: Int) -> Self { Self() }
+        }
+        let search: Search = .1️⃣
         """
     } matches: {
         """
-        north
-        south
+        init
+        shortest
         """
     }
 }
