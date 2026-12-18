@@ -7,7 +7,11 @@ public struct Completion: Decodable, Sendable {
     public let name: String
     /// The displayed signature, including parameter types when provided.
     public let signature: String
-    /// SourceKit's declaration kind identifier.
+    /// SourceKit's insertion text, including the original typed editor placeholders.
+    public let insertion: String?
+    /// The brief documentation summary, when SourceKit supplies one.
+    public let documentation: String?
+    /// The SourceKit declaration kind identifier.
     public let kind: String
     public let module: String?
     public let typeName: String?
@@ -18,6 +22,8 @@ public struct Completion: Decodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case name = "key.name"
         case signature = "key.description"
+        case insertion = "key.sourcetext"
+        case documentation = "key.doc.brief"
         case kind = "key.kind"
         case module = "key.modulename"
         case typeName = "key.typename"
@@ -70,11 +76,22 @@ public enum CompletionFormat: Sendable {
     case labels
     /// Keep SourceKit's full displayed signatures and result types.
     case signatures
+    /// Show the text SourceKit would insert, with readable editor placeholders.
+    case insertions
+    /// Include the brief documentation summary beside each suggestion's name.
+    case documentation
 
     func render(_ completion: Completion) -> String {
         switch self {
         case .names: return completion.baseName
         case .labels: return completion.name
+        case .insertions:
+            guard let text = completion.insertion else { return completion.name + " // (no insertion)" }
+            // Typed placeholders can also carry hidden type and expansion fields.
+            return text.replacing(/<#T##(.*?)(?:##.*?)?#>/) { "<#\($0.1)#>" }
+        case .documentation:
+            let brief = completion.documentation?.split(whereSeparator: \.isNewline).joined(separator: " ") ?? ""
+            return completion.name + " // " + (brief.isEmpty ? "(no summary)" : brief)
         case .signatures:
             guard let type = completion.typeName, !type.isEmpty else { return completion.signature }
             return "\(completion.signature) → \(type)"
