@@ -7,7 +7,8 @@ struct NegativeAssertionTests {
         assertNoCompletions(matching: .named("shortest")) {
             "tree(using: .1️⃣)"
         }
-        assertNoCompletions(matching: { $0.baseName == "prim" }) {
+        func isPrim(_ item: Completion) -> Bool { item.baseName == "prim" }
+        assertNoCompletions(matching: isPrim) {
             "route(using: .1️⃣)"
         }
     }
