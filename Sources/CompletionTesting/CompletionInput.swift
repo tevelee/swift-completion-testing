@@ -99,10 +99,7 @@ struct CompletionInput {
     }
 
     private static func cursors(in source: String, placeholders: [String]) throws -> [Cursor] {
-        let legacy = "#^HERE^#"
-        let defaults = placeholders == defaultCompletionPlaceholders
-        let labels = defaults ? placeholders + [legacy] : placeholders
-        let (masked, candidates) = try locateCandidates(in: source, spellings: spellings(for: labels))
+        let (masked, candidates) = try locateCandidates(in: source, spellings: spellings(for: placeholders))
         let tree = Parser.parse(source: masked)
         var seen: Set<String> = []
         let cursors = try candidates.filter { cursor in
@@ -122,11 +119,7 @@ struct CompletionInput {
             return true
         }
         guard !cursors.isEmpty else {
-            let options = defaults ? "1️⃣ or #^HERE^#" : placeholders.joined(separator: " or ")
-            throw CompletionError("Place \(options) at the completion point.")
-        }
-        if defaults && seen.contains(legacy) && seen.count > 1 {
-            throw CompletionError("Use numbered cursors throughout the snippet, or use #^HERE^# on its own.")
+            throw CompletionError("Expected a completion placeholder such as \(placeholders[0]).")
         }
         return cursors
     }

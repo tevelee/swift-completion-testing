@@ -89,7 +89,7 @@ Give each cursor a different number. A single cursor produces a plain list. With
 
 Use digit keycaps `0️⃣` through `9️⃣` in code. Keycaps inside comments, string text and regex literals stay intact. For each query, the other positions become editor placeholders. Use separate snippets when one position needs a concrete choice at another.
 
-The ASCII marker `#^HERE^#` still works on its own. Use a single cursor with `completions(in:)` to inspect the raw results.
+Use a single cursor with `completions(in:)` to inspect the raw results.
 
 ## Choosing your own placeholders
 
@@ -245,7 +245,7 @@ Flags apply to the snippet. To change the API of an imported module, build that 
 
 ## What a snapshot guarantees
 
-Each query removes the active cursor, writes a temporary Swift file and sends the UTF-8 byte offset to SourceKit. Missing or duplicate cursors, mixed cursor styles, SourceKit errors and completely empty responses fail the assertion. If the predicate excludes every suggestion, the snapshot contains `(none)`.
+Each query removes the active cursor, writes a temporary Swift file and sends the UTF-8 byte offset to SourceKit. Missing or duplicate cursors, SourceKit errors and completely empty responses fail the assertion. If the predicate excludes every suggestion, the snapshot contains `(none)`.
 
 SourceKit can suggest a declaration even when the completed expression fails to type-check. Xcode can also filter and reorder suggestions. Pin your toolchain when comparing exact output. Use [CompilationTesting](https://github.com/pointfreeco/swift-compilation-testing) for compiler diagnostics.
 

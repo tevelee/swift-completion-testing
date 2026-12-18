@@ -13,7 +13,7 @@ import Foundation
 /// assertCompletions(
 ///   flags: [.languageMode(.v6), .defaultIsolation(MainActor.self)]
 /// ) {
-///   "let value: Double = .#^HERE^#"
+///   "let value: Double = .1️⃣"
 /// }
 /// ```
 ///
@@ -24,7 +24,7 @@ import Foundation
 /// assertCompletions(
 ///   flags: [.languageMode(.v6), "-D", "EXPERIMENTAL"]
 /// ) {
-///   "let value: Double = .#^HERE^#"
+///   "let value: Double = .1️⃣"
 /// }
 /// ```
 ///

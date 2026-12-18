@@ -8,7 +8,7 @@ struct ConfigurationTests {
         assertCompletions(mode: .main, flags: [.languageMode(.v6)], matching: \.isStaticMethod) {
             """
             #if OUTER && INNER && swift(>=6)
-            route(using: .#^HERE^#)
+            route(using: .1️⃣)
             #endif
             """
         } matches: {
@@ -19,7 +19,7 @@ struct ConfigurationTests {
     @Suite struct Nested {
         @Test func inheritsSettings() {
             assertCompletions(matching: \.isStaticMethod) {
-                "func client() { route(using: .#^HERE^#) }"
+                "func client() { route(using: .1️⃣) }"
             } matches: {
                 "shortest"
             }
@@ -29,7 +29,7 @@ struct ConfigurationTests {
     @Test func scopedOverride() throws {
         withCompletionTesting(mode: .main, format: .labels) {
             assertCompletions(matching: \.isStaticMethod) {
-                "route(using: .#^HERE^#)"
+                "route(using: .1️⃣)"
             } matches: {
                 """
                 shortest()
@@ -37,7 +37,7 @@ struct ConfigurationTests {
                 """
             }
         }
-        let items = try completions(in: "func client() { tree(using: .#^HERE^#) }")
+        let items = try completions(in: "func client() { tree(using: .1️⃣) }")
         #expect(items.filter(\.isStaticMethod).count == 2)
     }
 
@@ -49,7 +49,7 @@ struct ConfigurationTests {
                 case special
                 #endif
             }
-            func client() { let mode: Mode = .#^HERE^# }
+            func client() { let mode: Mode = .1️⃣ }
             """
         @Sendable func modes(_ special: Bool) async throws -> [String] {
             try await withCompletionTesting(flags: special ? [.define("SPECIAL")] : []) {

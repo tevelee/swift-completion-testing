@@ -83,6 +83,16 @@ struct PlaceholderTests {
         #expect(inputs.map(\.marker) == ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "0️⃣", "<more>"])
     }
 
+    @Test func unconfiguredMarkerRequiresExplicitOptIn() throws {
+        let marker = "#^HERE^#"
+        let source = "tree(using: .\(marker))"
+        #expect(throws: CompletionError.self) {
+            try CompletionInput.parse(source, imports: [])
+        }
+        let choices = try completions(in: source, placeholders: [marker])
+        #expect(choices.filter(\.isStaticMethod).map(\.baseName).sorted() == ["kruskal", "prim"])
+    }
+
     @Test func invalidPlaceholders() {
         for markers in [[], ["|", ""], ["|", " "], ["|", "a\nb"], ["|", "|"], ["|", "1️⃣", "1\u{20E3}"]] {
             #expect(throws: CompletionError.self) {

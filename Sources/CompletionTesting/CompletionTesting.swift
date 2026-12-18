@@ -38,7 +38,7 @@ public struct Completion: Decodable, Sendable {
     public var isEnumCase: Bool { kind == "source.lang.swift.decl.enumelement" }
 }
 
-/// Queries SourceKit at one cursor. Use `1️⃣` or `#^HERE^#` by default, or pass
+/// Queries SourceKit at one cursor. Use `1️⃣` by default, or pass
 /// `placeholders: ["|"]` to select a custom cursor.
 /// Preserves SourceKit’s order and overloads. Use ``assertCompletions`` for several cursors.
 public func completions(
@@ -83,7 +83,7 @@ public enum CompletionFormat: Sendable {
 /// positions in the same snippet. Each cursor gets its own section in source order.
 /// Pass `origins: .conflicts` to annotate suggestions from competing declarations.
 /// Set `placeholders: ["<tree>", "<route>"]` to replace the inherited cursors.
-/// By default, use ``defaultCompletionPlaceholders`` or the single ASCII marker `#^HERE^#`.
+/// Extend ``defaultCompletionPlaceholders`` to keep the numbered cursors alongside custom ones.
 ///
 /// Omit `matches` on the first run to record the expected suggestions. Use
 /// `matching: \.isStaticMethod` for contextual factories. Pass `record: .never`

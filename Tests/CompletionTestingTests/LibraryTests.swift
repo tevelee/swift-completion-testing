@@ -19,7 +19,7 @@ import Testing
     try #require(compiler.terminationStatus == 0)
 
     assertCompletions(imports: ["Transport"], flags: [.importPath(directory)], matching: \.isEnumCase, record: .never) {
-        "let choice: Vehicle = .#^HERE^#"
+        "let choice: Vehicle = .1️⃣"
     } matches: {
         """
         bicycle

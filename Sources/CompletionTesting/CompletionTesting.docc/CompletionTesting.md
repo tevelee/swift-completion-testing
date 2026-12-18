@@ -29,7 +29,7 @@ Add `2️⃣` or another unused digit keycap to query several positions. Each on
 
 Use `placeholders: ["|"]` for a custom cursor, or `placeholders: ["<tree>", "<route>"]` for named positions. The snapshot uses your placeholders as section headings in source order. To accept a custom cursor alongside the numbered emoji, pass ``defaultCompletionPlaceholders`` plus your own list.
 
-The single ASCII marker `#^HERE^#` also works. Use one marker style per snippet. Raw queries accept only a single position.
+Raw queries accept only a single position.
 
 Snapshots sort and deduplicate the selected entries. Query the raw results if order or overload counts matter. Xcode can apply additional filters to SourceKit results.
 

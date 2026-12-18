@@ -3,7 +3,7 @@ import Testing
 
 @Test func contextualFactories() {
     assertCompletions(.names, imports: ["Fixture"], matching: \.isStaticMethod) {
-        "tree(using: .#^HERE^#)"
+        "tree(using: .1️⃣)"
     } matches: {
         """
         kruskal
@@ -14,7 +14,7 @@ import Testing
 
 @Test func overloadLabels() {
     assertCompletions(imports: ["Fixture"], matching: \.isStaticMethod) {
-        "route(using: .#^HERE^#)"
+        "route(using: .1️⃣)"
     } matches: {
         """
         shortest()
@@ -25,7 +25,7 @@ import Testing
 
 @Test func fullSignatures() {
     assertCompletions(.signatures, imports: ["Fixture"], matching: \.isStaticMethod) {
-        "route(using: .#^HERE^#)"
+        "route(using: .1️⃣)"
     } matches: {
         """
         shortest() → Route
@@ -38,7 +38,7 @@ import Testing
     assertCompletions(matching: \.isEnumCase) {
         """
         enum Color { case green, blue }
-        let café: Color = .#^HERE^#
+        let café: Color = .1️⃣
         """
     } matches: {
         """
@@ -49,13 +49,13 @@ import Testing
 }
 
 @Test func missingOrAmbiguousCursor() {
-    for source in ["let x = 1", "x.#^HERE^# + y.#^HERE^#"] {
+    for source in ["let x = 1", "x.1️⃣ + y.1️⃣"] {
         #expect(throws: (any Error).self) { try completions(in: source) }
     }
 }
 
 @Test func overloadsRemainAvailable() throws {
-    let choices = try completions(in: "route(using: .#^HERE^#)", imports: ["Fixture"])
+    let choices = try completions(in: "route(using: .1️⃣)", imports: ["Fixture"])
         .filter(\.isStaticMethod)
     #expect(choices.map(\.baseName) == ["shortest", "shortest"])
     #expect(choices.allSatisfy { $0.module == "Fixture" })
@@ -63,7 +63,7 @@ import Testing
 
 @Test func collapseOverloads() {
     assertCompletions(.names, imports: ["Fixture"], matching: \.isStaticMethod, record: .never) {
-        "route(using: .#^HERE^#)"
+        "route(using: .1️⃣)"
     } matches: {
         "shortest"
     }
@@ -77,7 +77,7 @@ import Testing
             case thorough
             #endif
         }
-        let mode: Mode = .#^HERE^#
+        let mode: Mode = .1️⃣
         """
     let normal = try completions(in: source).filter(\.isEnumCase)
     let experimental = try completions(in: source, flags: ["-D", "EXPERIMENTAL"]).filter(\.isEnumCase)

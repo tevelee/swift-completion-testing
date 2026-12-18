@@ -66,25 +66,18 @@ struct NumberedCompletionTests {
         #expect(items.map(\.name).sorted() == ["shortest()", "shortest(limit:)"])
     }
 
-    @Test func singleRawQueryMatchesLegacyCursor() throws {
-        let expected = try completions(in: "tree(using: .#^HERE^#)").map(\.name).sorted()
+    @Test func rawQueriesAcceptKeycapVariants() throws {
         for marker in ["1️⃣", "1\u{20E3}", "9️⃣"] {
-            let actual = try completions(in: "tree(using: .\(marker))")
-            #expect(actual.map(\.name).sorted() == expected)
+            let actual = try completions(in: "tree(using: .\(marker))").filter(\.isStaticMethod)
+            #expect(actual.map(\.baseName).sorted() == ["kruskal", "prim"])
         }
     }
 
-    @Test func duplicateAndMixedMarkersAreDiagnosed() {
-        for (snippet, message) in [
-            ("tree(using: .1️⃣)\nroute(using: .1\u{20E3})", "Cursor 1️⃣ appears twice"),
-            ("tree(using: .1️⃣)\nroute(using: .#^HERE^#)", "Use numbered cursors throughout"),
-            ("tree(using: .#^HERE^#)\nroute(using: .2️⃣)", "Use numbered cursors throughout"),
-        ] {
-            #expect {
-                try CompletionInput.parse(snippet, imports: [])
-            } throws: { error in
-                String(describing: error).contains(message)
-            }
+    @Test func duplicateKeycapVariantsAreDiagnosed() {
+        #expect {
+            try CompletionInput.parse("tree(using: .1️⃣)\nroute(using: .1\u{20E3})", imports: [])
+        } throws: { error in
+            String(describing: error).contains("Cursor 1️⃣ appears twice")
         }
     }
 

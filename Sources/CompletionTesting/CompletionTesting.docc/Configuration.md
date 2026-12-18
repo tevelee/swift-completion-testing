@@ -10,7 +10,7 @@ The package searches the running test bundle’s build products for Swift module
 
 ```swift
 let choices = try completions(
-    in: "let vehicle: Vehicle = .#^HERE^#",
+    in: "let vehicle: Vehicle = .1️⃣",
     imports: ["Transport"],
     flags: [.importPath(directory)]
 )
@@ -27,7 +27,7 @@ Scope defaults with `@Suite(.completion(...))`, `@Test(.completion(...))` or `wi
 struct TransportTests {
     @Test(.completion(imports: ["Transport"]))
     func vehicles() throws {
-        let items = try completions(in: "let vehicle: Vehicle = .#^HERE^#", mode: .main)
+        let items = try completions(in: "let vehicle: Vehicle = .1️⃣", mode: .main)
         #expect(items.contains { $0.baseName == "bicycle" })
     }
 }
