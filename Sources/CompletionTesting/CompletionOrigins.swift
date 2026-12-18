@@ -7,24 +7,31 @@ public enum CompletionOrigins: Sendable {
     /// Include the origin of every suggestion where SourceKit provides one.
     case always
 
-    func lines(for items: [Completion], format: CompletionFormat) -> Set<String> {
-        guard self != .never else { return Set(items.map(format.render)) }
-
-        // Full signatures can disambiguate overloads, but the labels still conflict at the call site.
-        let groups = Dictionary(grouping: items) { format == .names ? $0.baseName : $0.name }
-        var lines: Set<String> = []
-        for group in groups.values {
-            let annotate = self == .always || Set(group.compactMap(\.origin)).count > 1
-            for (line, suggestions) in Dictionary(grouping: group, by: format.render) {
-                let scopes = Set(suggestions.compactMap(\.origin)).sorted()
-                if annotate && !scopes.isEmpty {
-                    lines.insert(line + " // " + scopes.joined(separator: ", "))
-                } else {
-                    lines.insert(line)
+    /// Compute conflicts across all filtered results before limiting the displayed suggestions.
+    func lines(for items: [Completion], format: CompletionFormat, limit: Int? = nil) -> [String] {
+        let rendered = items.map(format.render)
+        var lines = rendered
+        if self != .never {
+            // Different overloads can share labels even when their full signatures differ.
+            let groups = Dictionary(grouping: items.indices) { format == .names ? items[$0].baseName : items[$0].name }
+            for group in groups.values {
+                guard self == .always || Set(group.compactMap { items[$0].origin }).count > 1 else { continue }
+                for indices in Dictionary(grouping: group, by: { rendered[$0] }).values {
+                    let scopes = Set(indices.compactMap { items[$0].origin }).sorted()
+                    if scopes.isEmpty { continue }
+                    let comment = " // " + scopes.joined(separator: ", ")
+                    for index in indices { lines[index] += comment }
                 }
             }
         }
-        return lines
+        guard let limit else { return Set(lines).sorted() }
+        var seen: Set<String> = []
+        var ranked: [String] = []
+        for line in lines where seen.insert(line).inserted {
+            ranked.append(line)
+            if ranked.count == limit { break }
+        }
+        return ranked
     }
 }
 

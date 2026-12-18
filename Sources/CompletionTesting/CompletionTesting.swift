@@ -108,6 +108,7 @@ public enum CompletionFormat: Sendable {
 /// positions in the same snippet. Each cursor gets its own section in source order.
 /// Type a partial name before a cursor to select suggestions with that prefix.
 /// Choose `prefix: .fuzzy` to use SourceKit's matching before the `matching` predicate.
+/// Pass a positive limit to keep the first distinct lines in SourceKit order at each cursor.
 /// Pass `origins: .conflicts` to annotate suggestions from competing declarations.
 /// Set `placeholders: ["<tree>", "<route>"]` to replace the inherited cursors.
 /// Extend ``defaultCompletionPlaceholders`` to keep the numbered cursors alongside custom ones.
@@ -123,6 +124,7 @@ public func assertCompletions(
     placeholders: [String]? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = [],
+    limit: Int? = nil,
     matching include: (Completion) -> Bool = { _ in true },
     message: @autoclosure () -> String = "",
     record: CompletionRecording? = nil,
@@ -135,6 +137,7 @@ public func assertCompletions(
     column: UInt = #column
 ) {
     func snapshot() throws -> String {
+        if let limit, limit <= 0 { throw CompletionError("The completion limit must be positive.") }
         let config = Configuration.current
         let inputs = try CompletionInput.parse(
             source(), imports: config.imports + imports, prefix: prefix ?? config.prefix,
@@ -142,8 +145,9 @@ public func assertCompletions(
         return try inputs.map { input in
             let results = try query(
                 input, mode: mode ?? config.mode, flags: config.flags + flags, requireResults: true)
-            let lines = (origins ?? config.origins).lines(for: results.filter(include), format: format ?? config.format)
-            let body = lines.isEmpty ? "(none)" : lines.sorted().joined(separator: "\n")
+            let lines = (origins ?? config.origins).lines(
+                for: results.filter(include), format: format ?? config.format, limit: limit)
+            let body = lines.isEmpty ? "(none)" : lines.joined(separator: "\n")
             return inputs.count == 1 ? body : "\(input.marker)\n\(body)"
         }.joined(separator: "\n\n")
     }
@@ -167,6 +171,7 @@ public func assertCompletions(
     placeholders: [String]? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = [],
+    limit: Int? = nil,
     matching filter: CompletionFilter,
     message: @autoclosure () -> String = "",
     record: CompletionRecording? = nil,
@@ -180,6 +185,6 @@ public func assertCompletions(
 ) {
     assertCompletions(
         format, origins: origins, mode: mode, prefix: prefix, placeholders: placeholders, imports: imports,
-        flags: flags, matching: filter.callAsFunction, message: message(), record: record, of: source,
+        flags: flags, limit: limit, matching: filter.callAsFunction, message: message(), record: record, of: source,
         matches: expected, fileID: fileID, file: file, function: function, line: line, column: column)
 }
