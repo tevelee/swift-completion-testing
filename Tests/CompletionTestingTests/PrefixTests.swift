@@ -4,6 +4,41 @@ import Testing
 
 @Suite(.completion(record: .never))
 struct PrefixTests {
+    @Test(arguments: [CompletionPrefix?.none, .literal, .fuzzy, .disabled])
+    func bareDotsPreserveFunctionSignatures(prefix: CompletionPrefix?) throws {
+        try withCompletionTesting(prefix: prefix) {
+            assertCompletions(.signatures, imports: ["Fixture"], matching: \.isStaticMethod) {
+                "route(using: .1️⃣)"
+            } matches: {
+                """
+                shortest() → Route
+                shortest(limit: Int) → Route
+                """
+            }
+
+            let source = """
+                struct Search {
+                    func find(id: Int) -> String { "" }
+                    func find(id: String) -> String { "" }
+                }
+                let search = Search()
+                search.1️⃣
+                """
+            assertCompletions(.signatures, matching: { $0.declaringType == "Search" }) {
+                source
+            } matches: {
+                """
+                find(id: Int) → String
+                find(id: String) → String
+                """
+            }
+
+            let original = try completions(in: source, prefix: .disabled)
+            let current = try completions(in: source)
+            #expect(current.map(CompletionFormat.signatures.render) == original.map(CompletionFormat.signatures.render))
+        }
+    }
+
     @Test func keyword() {
         assertCompletions {
             "fu1️⃣"
