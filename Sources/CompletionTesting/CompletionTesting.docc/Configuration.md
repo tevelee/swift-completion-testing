@@ -20,7 +20,7 @@ Use a directory URL with `.frameworkPath` or `.headerSearchPath`, a file URL wit
 
 ## Share settings
 
-Scope defaults with `@Suite(.completion(...))`, `@Test(.completion(...))` or `withCompletionTesting`. Child tasks inherit the settings. Nested scopes append imports and flags and inherit any omitted format, origin setting, placeholder list, mode or recording policy. A query can override the mode to allow executable statements in a suite of library snippets.
+Scope defaults with `@Suite(.completion(...))`, `@Test(.completion(...))` or `withCompletionTesting`. Child tasks inherit the settings. Nested scopes append imports and flags and inherit any omitted format, origin setting, prefix setting, placeholder list, mode or recording policy. A query can override the mode to allow executable statements in a suite of library snippets.
 
 ```swift
 @Suite(.completion(mode: .library, record: .never))
@@ -32,6 +32,12 @@ struct TransportTests {
     }
 }
 ```
+
+## Match partial names
+
+Set `@Suite(.completion(prefix: .fuzzy))` to match abbreviations across a suite. Override a specific query with `prefix: .literal` for a case-sensitive prefix or `prefix: .disabled` to leave the word intact. The same setting works with `withCompletionTesting` and raw queries.
+
+Each position uses the partial identifier directly before its cursor. Prefix matching runs before any custom predicate. An empty set of matches records `(none)` if SourceKit reported candidates at that position.
 
 ## Choose placeholders for a suite
 

@@ -39,7 +39,7 @@ Adding `func invite(username: String)` changes what callers discover, even if ev
 Use Swift 6.2 or newer on a macOS or Linux host with SourceKit installed. Add the package to your manifest.
 
 ```swift
-.package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.3.0")
+.package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.4.0")
 ```
 
 Add the product alongside the library under test in your test target’s dependencies.
@@ -129,19 +129,52 @@ A type annotation or an expression can bring hundreds of names into scope. Use `
 
 ## Test a prefix
 
-Version 0.3.0 queries SourceKit at the cursor. In `fu1️⃣`, the cursor comes *after* `fu`, which can produce no suggestions. To check names starting with `fu`, put the cursor where the word begins and filter the results.
+Leave the start of a word in the snippet. By default, CompletionTesting asks SourceKit for suggestions at the start of that word and keeps names that begin with the exact text you typed.
 
 ```swift
 @Test func functionKeyword() {
-    assertCompletions(matching: { $0.baseName.hasPrefix("fu") }) {
-        "1️⃣"
+    assertCompletions {
+        "fu1️⃣"
     } matches: {
         "func"
     }
 }
 ```
 
-To keep `fu1️⃣` visible in the snippet, pass `placeholders: ["fu1️⃣"]` and use the same predicate. This removes the whole marker before the query. The predicate performs a literal prefix check. Xcode’s fuzzy matching and ranking can differ.
+The same cursor works in different Swift contexts. These examples show individual suggestions. The full list depends on what’s in scope.
+
+| Snippet | Example suggestion |
+| --- | --- |
+| `let name: Str1️⃣` | `String` |
+| `import Found1️⃣` | `Foundation` |
+| `@MainAc1️⃣` | `MainActor` |
+| `"hello".up1️⃣` | `uppercased()` |
+| `invite(em1️⃣)` with the overloads above | `email:` |
+| `let method: Delivery = .ex1️⃣` | `express` |
+
+For abbreviations, ask SourceKit to do the matching with `prefix: .fuzzy`. The snapshot format is independent of the way you match names.
+
+```swift
+@Test func addressByAbbreviation() {
+    assertCompletions(.signatures, prefix: .fuzzy) {
+        """
+        struct Card {
+            var shippingAddress: String
+            var billingAddress: String
+        }
+        func edit(_ card: Card) {
+            _ = card.shAd1️⃣
+        }
+        """
+    } matches: {
+        "shippingAddress → String"
+    }
+}
+```
+
+Use `completions(in:prefix:)` to inspect the ranked results before snapshot sorting. Fuzzy results can vary across toolchains. Use `.literal` (the default) for case-sensitive prefixes or `.disabled` to leave the word in the snippet and query at the exact cursor. A bare cursor such as `card.1️⃣` returns the same candidates in all three modes.
+
+Each cursor has its own prefix. The `matching` predicate runs on the results for each position, so you can still narrow a query to enum cases, static methods or declarations from a particular module.
 
 ## Choose snapshot detail
 
@@ -281,7 +314,7 @@ struct Algorithms {
 }
 ```
 
-You can also configure a single test with `@Test(.completion(...))` or wrap a synchronous or asynchronous operation in `withCompletionTesting`. Imports and flags accumulate. The innermost explicit mode, format, origin setting, placeholder list or recording policy wins.
+You can also configure a single test with `@Test(.completion(...))` or wrap a synchronous or asynchronous operation in `withCompletionTesting`. Imports and flags accumulate. The innermost explicit mode, format, origin setting, prefix setting, placeholder list or recording policy wins.
 
 ```swift
 let choices = try withCompletionTesting(flags: [.languageMode(.v6), .define("EXPERIMENTAL")]) {
@@ -301,11 +334,17 @@ Flags apply to the snippet. To change the API of an imported module, build that 
 
 ## What a snapshot guarantees
 
-Each query removes the active cursor, writes a temporary Swift file and sends the UTF-8 byte offset to SourceKit. Missing or duplicate cursors, SourceKit errors and completely empty responses fail the assertion. If the predicate excludes every suggestion, the snapshot contains `(none)`.
+Each query removes the active cursor and any detected prefix, writes a temporary Swift file and sends the UTF-8 byte offset to SourceKit. Missing or duplicate cursors, SourceKit errors and empty unfiltered responses fail the assertion. If the prefix or predicate excludes every suggestion at a valid completion point, the snapshot contains `(none)`.
 
 SourceKit can suggest a declaration even when the completed expression fails to type-check. Xcode can also filter and reorder suggestions. Pin your toolchain when comparing exact output. Use [CompilationTesting](https://github.com/pointfreeco/swift-compilation-testing) for compiler diagnostics.
 
-## Upgrading from 0.2.0
+## Upgrading
+
+### From 0.3.0
+
+Partial names now filter suggestions. To keep the original cursor position for an entire suite, use `@Suite(.completion(prefix: .disabled))`.
+
+### From 0.2.0
 
 - To keep the previous default, pass `.labels` or use `@Suite(.completion(format: .labels))`.
 - Replace `#^HERE^#` with `1️⃣` or pass `placeholders: ["#^HERE^#"]` to keep existing snippets.
