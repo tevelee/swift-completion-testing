@@ -1,0 +1,95 @@
+import InlineSnapshotTesting
+import Testing
+
+/// How the Swift compiler should interpret the client snippet.
+public enum CompletionMode: Sendable {
+    /// Allow executable statements at file scope.
+    case main
+    /// Interpret the snippet as a library source file.
+    case library
+
+    var arguments: [String] { self == .library ? ["-parse-as-library"] : [] }
+}
+
+/// Choose whether to write inline snapshots. Supports `.missing`, `.all`, `.failed` and `.never`.
+public typealias CompletionRecording = SnapshotTestingConfiguration.Record
+
+struct Configuration: Sendable {
+    @TaskLocal static var current = Configuration()
+
+    var mode: CompletionMode = .main
+    var format: CompletionFormat = .labels
+    var imports: [String] = []
+    var flags: [CompletionFlag] = []
+    var record: CompletionRecording?
+
+    func appending(
+        mode: CompletionMode?, format: CompletionFormat?, imports: [String],
+        flags: [CompletionFlag], record: CompletionRecording?
+    ) -> Self {
+        Self(
+            mode: mode ?? self.mode, format: format ?? self.format,
+            imports: self.imports + imports, flags: self.flags + flags, record: record ?? self.record
+        )
+    }
+}
+
+/// Configure all completion queries in a scope. Imports and flags accumulate across nested scopes.
+public func withCompletionTesting<T>(
+    mode: CompletionMode? = nil,
+    format: CompletionFormat? = nil,
+    imports: [String] = [],
+    flags: [CompletionFlag] = [],
+    record: CompletionRecording? = nil,
+    operation: () throws -> T
+) rethrows -> T {
+    let config = Configuration.current.appending(
+        mode: mode, format: format, imports: imports, flags: flags, record: record)
+    return try Configuration.$current.withValue(config, operation: operation)
+}
+
+/// Configure completion queries across suspension points and child tasks.
+public func withCompletionTesting<T>(
+    mode: CompletionMode? = nil,
+    format: CompletionFormat? = nil,
+    imports: [String] = [],
+    flags: [CompletionFlag] = [],
+    record: CompletionRecording? = nil,
+    isolation: isolated (any Actor)? = #isolation,
+    operation: () async throws -> T
+) async rethrows -> T {
+    let config = Configuration.current.appending(
+        mode: mode, format: format, imports: imports, flags: flags, record: record)
+    return try await Configuration.$current.withValue(config, operation: operation, isolation: isolation)
+}
+
+extension Trait where Self == CompletionTrait {
+    /// Configure individual tests or an entire suite, including its nested suites.
+    public static func completion(
+        mode: CompletionMode? = nil,
+        format: CompletionFormat? = nil,
+        imports: [String] = [],
+        flags: [CompletionFlag] = [],
+        record: CompletionRecording? = nil
+    ) -> Self {
+        CompletionTrait(mode: mode, format: format, imports: imports, flags: flags, record: record)
+    }
+}
+
+/// A recursive Swift Testing trait. Use `.completion(...)` on a suite or test.
+public struct CompletionTrait: SuiteTrait, TestTrait, TestScoping {
+    public let isRecursive = true
+    let mode: CompletionMode?
+    let format: CompletionFormat?
+    let imports: [String]
+    let flags: [CompletionFlag]
+    let record: CompletionRecording?
+
+    public func provideScope(
+        for test: Test, testCase: Test.Case?, performing function: () async throws -> Void
+    ) async throws {
+        try await withCompletionTesting(mode: mode, format: format, imports: imports, flags: flags, record: record) {
+            try await function()
+        }
+    }
+}

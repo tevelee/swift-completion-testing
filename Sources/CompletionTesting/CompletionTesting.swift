@@ -37,11 +37,13 @@ public struct Completion: Decodable, Sendable {
 /// Queries SourceKit at the single `#^HERE^#` marker. Preserves its order and overloads.
 public func completions(
     in source: String,
+    mode: CompletionMode? = nil,
     imports: [String] = [],
-    flags: [String] = []
+    flags: [CompletionFlag] = []
 ) throws -> [Completion] {
-    let client = (imports.map { "import " + $0 } + [source]).joined(separator: "\n")
-    return try query(client, flags: flags)
+    let config = Configuration.current
+    let client = ((config.imports + imports).map { "import " + $0 } + [source]).joined(separator: "\n")
+    return try query(client, mode: mode ?? config.mode, flags: config.flags + flags)
 }
 
 /// The amount of detail to keep in an inline completion snapshot.
@@ -70,11 +72,13 @@ public enum CompletionFormat: Sendable {
 /// `matching: \.isStaticMethod` for contextual factories. Pass `record: .never`
 /// to prevent edits, or `record: .all` to refresh a snapshot.
 public func assertCompletions(
-    _ format: CompletionFormat = .labels,
+    _ format: CompletionFormat? = nil,
+    mode: CompletionMode? = nil,
     imports: [String] = [],
-    flags: [String] = [],
+    flags: [CompletionFlag] = [],
     matching include: (Completion) -> Bool = { _ in true },
-    record: SnapshotTestingConfiguration.Record? = nil,
+    message: @autoclosure () -> String = "",
+    record: CompletionRecording? = nil,
     of source: () -> String,
     matches expected: (() -> String)? = nil,
     fileID: StaticString = #fileID,
@@ -84,17 +88,19 @@ public func assertCompletions(
     column: UInt = #column
 ) {
     func snapshot() throws -> String {
-        let results = try completions(in: source(), imports: imports, flags: flags)
+        let results = try completions(in: source(), mode: mode, imports: imports, flags: flags)
         guard !results.isEmpty else {
-            throw CompletionError("SourceKit returned no suggestions. Check imports, compiler flags and cursor placement.")
+            throw CompletionError(
+                "SourceKit returned no suggestions. Check imports, compiler flags and cursor placement.")
         }
-        let lines = Set(results.filter(include).map(format.render))
+        let lines = Set(results.filter(include).map((format ?? Configuration.current.format).render))
         return lines.isEmpty ? "(none)" : lines.sorted().joined(separator: "\n")
     }
     assertInlineSnapshot(
         of: try snapshot(),
         as: .lines,
-        record: record,
+        message: message(),
+        record: record ?? Configuration.current.record,
         syntaxDescriptor: InlineSnapshotSyntaxDescriptor(trailingClosureLabel: "matches", trailingClosureOffset: 1),
         matches: expected,
         fileID: fileID, file: file, function: function, line: line, column: column

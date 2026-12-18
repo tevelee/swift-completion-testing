@@ -1,0 +1,4 @@
+module CAltitude {
+    header "Altitude.h"
+    export *
+}

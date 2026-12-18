@@ -1,0 +1,4 @@
+module SystemPoint [system] {
+    header "Point.h"
+    export *
+}
