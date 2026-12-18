@@ -49,7 +49,8 @@ public func completions(
     prefix: CompletionPrefix? = nil,
     placeholders: [String]? = nil,
     imports: [String] = [],
-    flags: [CompletionFlag] = []
+    flags: [CompletionFlag] = [],
+    matching filter: CompletionFilter = .all
 ) throws -> [Completion] {
     let config = Configuration.current
     let inputs = try CompletionInput.parse(
@@ -58,7 +59,7 @@ public func completions(
     guard inputs.count == 1, let input = inputs.first else {
         throw CompletionError("completions(in:) requires one cursor. Use assertCompletions for multiple cursors.")
     }
-    return try query(input, mode: mode ?? config.mode, flags: config.flags + flags)
+    return try query(input, mode: mode ?? config.mode, flags: config.flags + flags).filter(filter.callAsFunction)
 }
 
 /// The amount of detail to keep in an inline completion snapshot.
@@ -138,4 +139,30 @@ public func assertCompletions(
         matches: expected,
         fileID: fileID, file: file, function: function, line: line, column: column
     )
+}
+
+/// Select suggestions with a reusable completion filter.
+public func assertCompletions(
+    _ format: CompletionFormat? = nil,
+    origins: CompletionOrigins? = nil,
+    mode: CompletionMode? = nil,
+    prefix: CompletionPrefix? = nil,
+    placeholders: [String]? = nil,
+    imports: [String] = [],
+    flags: [CompletionFlag] = [],
+    matching filter: CompletionFilter,
+    message: @autoclosure () -> String = "",
+    record: CompletionRecording? = nil,
+    of source: () -> String,
+    matches expected: (() -> String)? = nil,
+    fileID: StaticString = #fileID,
+    file: StaticString = #filePath,
+    function: StaticString = #function,
+    line: UInt = #line,
+    column: UInt = #column
+) {
+    assertCompletions(
+        format, origins: origins, mode: mode, prefix: prefix, placeholders: placeholders, imports: imports,
+        flags: flags, matching: filter.callAsFunction, message: message(), record: record, of: source,
+        matches: expected, fileID: fileID, file: file, function: function, line: line, column: column)
 }
