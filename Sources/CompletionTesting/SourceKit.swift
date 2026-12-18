@@ -73,24 +73,20 @@ private func quoted(_ value: some Encodable) throws -> String {
     return try String(decoding: encoder.encode(value), as: UTF8.self)
 }
 
-func query(_ source: String, mode: CompletionMode, flags: [CompletionFlag]) throws -> [Completion] {
-    let parts = source.components(separatedBy: "#^HERE^#")
-    guard parts.count == 2 else {
-        throw CompletionError("Place exactly one #^HERE^# marker at the completion point.")
-    }
+func query(_ input: CompletionInput, mode: CompletionMode, flags: [CompletionFlag]) throws -> [Completion] {
     let toolchain = try Toolchain.current.get()
     let files = FileManager.default
     let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try files.createDirectory(at: directory, withIntermediateDirectories: false)
     defer { try? files.removeItem(at: directory) }
     let file = directory.appendingPathComponent(mode == .main ? "main.swift" : "Client.swift")
-    try parts.joined().write(to: file, atomically: true, encoding: .utf8)
+    try input.source.write(to: file, atomically: true, encoding: .utf8)
 
     let arguments = [file.path] + toolchain.arguments + mode.arguments + flags.flatMap(\.arguments)
     let yaml = """
         key.request: source.request.codecomplete
         key.sourcefile: \(try quoted(file.path))
-        key.offset: \(parts[0].utf8.count)
+        key.offset: \(input.offset)
         key.compilerargs: \(try quoted(arguments))
         """
     var error: UnsafeMutablePointer<CChar>?

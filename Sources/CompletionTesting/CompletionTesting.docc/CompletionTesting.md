@@ -4,7 +4,7 @@ Check which Swift declarations appear at a particular point in client code.
 
 ## Overview
 
-Put `#^HERE^#` where a developer would invoke code completion. Omit the `matches` closure to let the first test run write a snapshot. Review the suggestions and run the test again.
+Put `1️⃣` where a developer would invoke code completion. Omit the `matches` closure to let the first test run write a snapshot. Review the suggestions and run the test again.
 
 ```swift
 import CompletionTesting
@@ -14,7 +14,7 @@ import Testing
     assertCompletions(matching: \.isEnumCase) {
         """
         enum Direction { case north, south }
-        let heading: Direction = .#^HERE^#
+        let heading: Direction = .1️⃣
         """
     } matches: {
         """
@@ -24,6 +24,10 @@ import Testing
     }
 }
 ```
+
+Add `2️⃣` or another unused digit keycap to query several positions. Each one gets a separate section in source order. The other cursors become editor placeholders during each query. Use independent expressions so that one cursor does not require the result of another. Keycaps in comments, string text and regex literals are ignored.
+
+The single ASCII marker `#^HERE^#` also works. Use one marker style per snippet. Raw queries accept only a single position.
 
 Snapshots sort and deduplicate the selected entries. Query the raw results if order or overload counts matter. Xcode can apply additional filters to SourceKit results.
 

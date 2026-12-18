@@ -34,7 +34,8 @@ public struct Completion: Decodable, Sendable {
     public var isEnumCase: Bool { kind == "source.lang.swift.decl.enumelement" }
 }
 
-/// Queries SourceKit at the single `#^HERE^#` marker. Preserves its order and overloads.
+/// Queries SourceKit at one numbered cursor such as `1️⃣` or at `#^HERE^#`.
+/// Preserves SourceKit’s order and overloads. Use ``assertCompletions`` for several cursors.
 public func completions(
     in source: String,
     mode: CompletionMode? = nil,
@@ -42,8 +43,11 @@ public func completions(
     flags: [CompletionFlag] = []
 ) throws -> [Completion] {
     let config = Configuration.current
-    let client = ((config.imports + imports).map { "import " + $0 } + [source]).joined(separator: "\n")
-    return try query(client, mode: mode ?? config.mode, flags: config.flags + flags)
+    let inputs = try CompletionInput.parse(source, imports: config.imports + imports)
+    guard inputs.count == 1, let input = inputs.first else {
+        throw CompletionError("completions(in:) requires one cursor. Use assertCompletions for multiple cursors.")
+    }
+    return try query(input, mode: mode ?? config.mode, flags: config.flags + flags)
 }
 
 /// The amount of detail to keep in an inline completion snapshot.
@@ -66,7 +70,11 @@ public enum CompletionFormat: Sendable {
     }
 }
 
-/// Records or checks a sorted inline snapshot of unique suggestions at `#^HERE^#`.
+/// Records or checks sorted, unique suggestions at one or more cursors.
+///
+/// Place `1️⃣` at a completion point. Add `2️⃣`, `3️⃣` and so on to check other
+/// positions in the same snippet. Each cursor gets its own section in source order.
+/// The single ASCII marker `#^HERE^#` is also supported.
 ///
 /// Omit `matches` on the first run to record the expected suggestions. Use
 /// `matching: \.isStaticMethod` for contextual factories. Pass `record: .never`
@@ -88,13 +96,19 @@ public func assertCompletions(
     column: UInt = #column
 ) {
     func snapshot() throws -> String {
-        let results = try completions(in: source(), mode: mode, imports: imports, flags: flags)
-        guard !results.isEmpty else {
-            throw CompletionError(
-                "SourceKit returned no suggestions. Check imports, compiler flags and cursor placement.")
-        }
-        let lines = Set(results.filter(include).map((format ?? Configuration.current.format).render))
-        return lines.isEmpty ? "(none)" : lines.sorted().joined(separator: "\n")
+        let config = Configuration.current
+        let inputs = try CompletionInput.parse(source(), imports: config.imports + imports)
+        return try inputs.map { input in
+            let results = try query(input, mode: mode ?? config.mode, flags: config.flags + flags)
+            guard !results.isEmpty else {
+                throw CompletionError(
+                    "SourceKit returned no suggestions at \(input.marker). Check imports, compiler flags and cursor placement."
+                )
+            }
+            let lines = Set(results.filter(include).map((format ?? config.format).render))
+            let body = lines.isEmpty ? "(none)" : lines.sorted().joined(separator: "\n")
+            return inputs.count == 1 ? body : "\(input.marker)\n\(body)"
+        }.joined(separator: "\n\n")
     }
     assertInlineSnapshot(
         of: try snapshot(),

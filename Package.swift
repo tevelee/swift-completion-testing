@@ -16,6 +16,8 @@ let package = Package(
             name: "CompletionTesting",
             dependencies: [
                 "CSourceKit",
+                .product(name: "SwiftParser", package: "swift-syntax"),
+                .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "InlineSnapshotTesting", package: "swift-snapshot-testing"),
             ]
         ),

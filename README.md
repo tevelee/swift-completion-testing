@@ -1,6 +1,6 @@
 # CompletionTesting
 
-Test the choices a Swift developer sees after typing a dot. Place `#^HERE^#` in a snippet of client code and snapshot the suggestions from SourceKit.
+Test the choices a Swift developer sees after typing a dot. Place `1️⃣` where you want to invoke completion, then snapshot the suggestions from SourceKit.
 
 ```swift
 import CompletionTesting
@@ -10,7 +10,7 @@ import Testing
     assertCompletions(.names, imports: ["Graphs"], matching: \.isStaticMethod) {
         """
         func client(_ graph: WeightedGraph<Int, UInt>) {
-            _ = graph.minimumSpanningTree(using: .#^HERE^#)
+            _ = graph.minimumSpanningTree(using: .1️⃣)
         }
         """
     } matches: {
@@ -33,6 +33,8 @@ This example uses Swift Graphs with all traits enabled. A change that exposes Di
 ```
 
 ## Getting started
+
+Version 0.1.0 uses `#^HERE^#` for one cursor. Numbered cursors are available in this checkout.
 
 Use Swift 6.2 or newer on a macOS or Linux host with SourceKit installed. Add the package to your manifest and its product to your test target. Keep your library under test as a dependency of that target too.
 
@@ -58,6 +60,38 @@ Start with a test that omits the `matches` closure.
 ```
 
 Run `swift test`. The first run records a `matches` closure in the test file and reports a failure. Review the recorded choices, then rerun the test. Use `record: .never` in CI to prevent writes and `record: .all` to refresh a snapshot deliberately.
+
+## Checking several positions
+
+Give each cursor a different number. A single cursor produces a plain list. With two or more, the recorder groups the suggestions by cursor in source order. The input is an ordinary Swift string, so you can keep using your existing snippet helpers.
+
+```swift
+@Test func strategies() {
+    assertCompletions(.names, imports: ["Graphs"], matching: \.isStaticMethod) {
+        """
+        func client(_ graph: WeightedGraph<Int, UInt>) {
+            _ = graph.minimumSpanningTree(using: .1️⃣)
+            _ = graph.topologicalSort(using: .2️⃣)
+        }
+        """
+    } matches: {
+        """
+        1️⃣
+        boruvka
+        kruskal
+        prim
+
+        2️⃣
+        dfs
+        kahn
+        """
+    }
+}
+```
+
+Use digit keycaps `0️⃣` through `9️⃣` in code. Keycaps inside comments, string text and regex literals stay intact. For each query, the other positions become editor placeholders. Use separate snippets when one position needs a concrete choice at another.
+
+The ASCII marker `#^HERE^#` still works on its own. Use a single cursor with `completions(in:)` to inspect the raw results.
 
 ## Choosing the level of detail
 
@@ -131,7 +165,7 @@ Flags apply to the snippet. To change the API of an imported module, build that 
 
 ## What a snapshot guarantees
 
-Each query removes exactly one `#^HERE^#` marker, writes a temporary Swift file and sends the UTF-8 byte offset to SourceKit. A missing or repeated marker, a SourceKit error or a completely empty response fails the assertion. If the predicate excludes every suggestion, the snapshot contains `(none)`.
+Each query removes the active cursor, writes a temporary Swift file and sends the UTF-8 byte offset to SourceKit. Missing or duplicate cursors, mixed cursor styles, SourceKit errors and completely empty responses fail the assertion. If the predicate excludes every suggestion, the snapshot contains `(none)`.
 
 SourceKit can suggest a declaration even when the completed expression fails to type-check. Xcode can also filter and reorder suggestions. Pin your toolchain when comparing exact output. Use [CompilationTesting](https://github.com/pointfreeco/swift-compilation-testing) for compiler diagnostics.
 
