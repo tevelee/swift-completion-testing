@@ -27,6 +27,8 @@ import Testing
 
 Add `2️⃣` or another unused digit keycap to query several positions. Each one gets a separate section in source order. The other cursors become editor placeholders during each query. Use independent expressions so that one cursor does not require the result of another. Keycaps in comments, string text and regex literals are ignored.
 
+Use `placeholders: ["|"]` for a custom cursor, or `placeholders: ["<tree>", "<route>"]` for named positions. The snapshot uses your placeholders as section headings in source order. To accept a custom cursor alongside the numbered emoji, pass ``defaultCompletionPlaceholders`` plus your own list.
+
 The single ASCII marker `#^HERE^#` also works. Use one marker style per snippet. Raw queries accept only a single position.
 
 Snapshots sort and deduplicate the selected entries. Query the raw results if order or overload counts matter. Xcode can apply additional filters to SourceKit results.
@@ -38,10 +40,11 @@ Set `origins: .conflicts` to show the declaring types or protocols when differen
 ### Checking suggestions
 
 - ``assertCompletions``
-- ``completions(in:mode:imports:flags:)``
+- ``completions(in:mode:placeholders:imports:flags:)``
 - ``Completion``
 - ``CompletionFormat``
 - ``CompletionOrigins``
+- ``defaultCompletionPlaceholders``
 
 ### Sharing settings
 

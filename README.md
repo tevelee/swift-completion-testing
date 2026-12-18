@@ -91,6 +91,43 @@ Use digit keycaps `0️⃣` through `9️⃣` in code. Keycaps inside comments, 
 
 The ASCII marker `#^HERE^#` still works on its own. Use a single cursor with `completions(in:)` to inspect the raw results.
 
+## Choosing your own placeholders
+
+Set `placeholders` to replace the numbered emoji. A single placeholder works with any ordinary string helper.
+
+```swift
+let items = try completions(in: "let value: Double = .|", placeholders: ["|"])
+```
+
+With multiple positions, the strings you choose also label the recorded sections.
+
+```swift
+@Test func directionsAndVehicles() {
+    assertCompletions(placeholders: ["<direction>", "<vehicle>"], matching: \.isEnumCase) {
+        """
+        enum Direction { case north, south }
+        enum Vehicle { case bike, train }
+        let heading: Direction = .<direction>
+        let vehicle: Vehicle = .<vehicle>
+        """
+    } matches: {
+        """
+        <direction>
+        north
+        south
+
+        <vehicle>
+        bike
+        train
+        """
+    }
+}
+```
+
+Use `@Suite(.completion(placeholders: ["|"]))` to share a convention across tests. The innermost explicit list wins. Pass `defaultCompletionPlaceholders` to restore the numbered emoji or `defaultCompletionPlaceholders + ["|"]` to accept either spelling.
+
+Choose distinct, nonempty single-line strings that stand out from your code. Placeholders match literally, and the longest match wins when one is a prefix of another. Each placeholder can appear once in code. The list may include unused placeholders.
+
 ## Choosing the level of detail
 
 The default comparison sorts and deduplicates entries after filtering. Choose a format that reflects what your API promises.
@@ -124,7 +161,7 @@ Use `.signatures` when two overloads share the same labels. For example, `.label
 }
 ```
 
-For individual checks, `completions(in:mode:imports:flags:)` returns the original order and preserves overloads.
+For individual checks, `completions(in:mode:placeholders:imports:flags:)` returns the original order and preserves overloads.
 
 ```swift
 @Test func noRouteFactories() throws {
@@ -188,7 +225,7 @@ struct Algorithms {
 }
 ```
 
-You can also configure a single test with `@Test(.completion(...))` or wrap a synchronous or asynchronous operation in `withCompletionTesting`. Imports and flags accumulate. The innermost explicit mode, format, origin setting or recording policy wins.
+You can also configure a single test with `@Test(.completion(...))` or wrap a synchronous or asynchronous operation in `withCompletionTesting`. Imports and flags accumulate. The innermost explicit mode, format, origin setting, placeholder list or recording policy wins.
 
 ```swift
 let choices = try withCompletionTesting(flags: [.languageMode(.v6), .define("EXPERIMENTAL")]) {

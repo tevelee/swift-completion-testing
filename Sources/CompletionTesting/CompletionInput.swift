@@ -8,24 +8,11 @@ struct CompletionInput {
     let source: String
     let offset: Int
 
-    static func parse(_ source: String, imports: [String]) throws -> [Self] {
+    static func parse(
+        _ source: String, imports: [String], placeholders: [String] = defaultCompletionPlaceholders
+    ) throws -> [Self] {
         let prefix = imports.map { "import \($0)\n" }.joined()
-        let cursors = try numberedCursors(in: source)
-        let legacy = "#^HERE^#"
-        if let range = source.range(of: legacy) {
-            guard cursors.isEmpty else {
-                throw CompletionError("Use numbered cursors throughout the snippet, or use #^HERE^# on its own.")
-            }
-            guard !source[range.upperBound...].contains(legacy) else {
-                throw CompletionError("Use distinct numbered cursors such as 1️⃣ and 2️⃣ for multiple positions.")
-            }
-            let before = prefix + source[..<range.lowerBound]
-            return [Self(marker: legacy, source: before + source[range.upperBound...], offset: before.utf8.count)]
-        }
-
-        guard !cursors.isEmpty else {
-            throw CompletionError("Place 1️⃣ or #^HERE^# at the completion point.")
-        }
+        let cursors = try cursors(in: source, placeholders: placeholders)
 
         // Keep the surrounding calls parseable while completing each position independently.
         return cursors.map { selected in
@@ -33,46 +20,113 @@ struct CompletionInput {
             var start = source.startIndex
             var offset = 0
             for cursor in cursors {
-                client += source[start..<cursor.index]
-                if cursor.index == selected.index {
+                client += source[start..<cursor.range.lowerBound]
+                if cursor.range == selected.range {
                     offset = client.utf8.count
                 } else {
                     client += "<#suggestion#>"
                 }
-                start = source.index(after: cursor.index)
+                start = cursor.range.upperBound
             }
             client += source[start...]
-            return Self(marker: String(selected.label), source: client, offset: offset)
+            return Self(marker: selected.label, source: client, offset: offset)
         }
     }
 
-    private static func numberedCursors(in source: String) throws -> [(index: String.Index, label: Character)] {
-        guard source.unicodeScalars.contains("\u{20E3}") else { return [] }
-        let tree = Parser.parse(source: source)
-        var cursors: [(index: String.Index, label: Character)] = []
-        for index in source.indices {
-            let character = source[index]
-            guard character.unicodeScalars.last == "\u{20E3}",
-                let digit = character.unicodeScalars.first, ("0"..."9").contains(digit)
-            else { continue }
+    private struct Cursor {
+        let range: Range<String.Index>
+        let label: String
+        let position: AbsolutePosition
+    }
 
-            // Comments are trivia. A keycap inside a string or regex is sample data.
-            let position = AbsolutePosition(utf8Offset: source[..<index].utf8.count)
-            guard let token = tree.token(at: position),
-                token.positionAfterSkippingLeadingTrivia <= position,
-                position < token.endPositionBeforeTrailingTrivia
-            else { continue }
+    private static let alternateKeycaps: [String: String] = {
+        var variants: [String: String] = [:]
+        for digit in 0...9 {
+            let emoji = "\(digit)\u{FE0F}\u{20E3}"
+            let plain = "\(digit)\u{20E3}"
+            variants[emoji] = plain
+            variants[plain] = emoji
+        }
+        return variants
+    }()
+
+    private static func spellings(for placeholders: [String]) throws -> [String: String] {
+        guard !placeholders.isEmpty else { throw CompletionError("Provide at least one placeholder.") }
+
+        var spellings: [String: String] = [:]
+        for label in placeholders {
+            guard !label.allSatisfy(\.isWhitespace), !label.contains(where: \.isNewline) else {
+                throw CompletionError("Use a nonempty, single-line placeholder.")
+            }
+            guard spellings[label] == nil else {
+                throw CompletionError("Placeholder \(label) is configured twice.")
+            }
+            spellings[label] = label
+            // Keyboards can omit the emoji presentation selector.
+            if let alternate = alternateKeycaps[label] {
+                spellings[alternate] = label
+            }
+        }
+        return spellings
+    }
+
+    private static func locateCandidates(in source: String, spellings: [String: String]) -> (String, [Cursor]) {
+        // Match literal strings, taking the longest match when a pair shares a prefix.
+        // Mask before parsing so even a marker like /*here*/ is a token at a code position.
+        let patterns = Dictionary(grouping: spellings.sorted { $0.key.count > $1.key.count }) {
+            $0.key[$0.key.startIndex]
+        }
+        var masked = ""
+        var candidates: [Cursor] = []
+        var index = source.startIndex
+        var start = index
+        while index < source.endIndex {
+            guard let (spelling, label) = patterns[source[index]]?.first(where: { source[index...].hasPrefix($0.key) })
+            else {
+                source.formIndex(after: &index)
+                continue
+            }
+            masked += source[start..<index]
+            let end = source.index(index, offsetBy: spelling.count)
+            candidates.append(
+                Cursor(range: index..<end, label: label, position: AbsolutePosition(utf8Offset: masked.utf8.count)))
+            masked += "__cursor__"
+            index = end
+            start = end
+        }
+        masked += source[start...]
+        return (masked, candidates)
+    }
+
+    private static func cursors(in source: String, placeholders: [String]) throws -> [Cursor] {
+        let legacy = "#^HERE^#"
+        let defaults = placeholders == defaultCompletionPlaceholders
+        let labels = defaults ? placeholders + [legacy] : placeholders
+        let (masked, candidates) = try locateCandidates(in: source, spellings: spellings(for: labels))
+        let tree = Parser.parse(source: masked)
+        var seen: Set<String> = []
+        let cursors = try candidates.filter { cursor in
+            // Comments are trivia. A placeholder inside a string or regex is sample data.
+            guard let token = tree.token(at: cursor.position),
+                token.positionAfterSkippingLeadingTrivia <= cursor.position,
+                cursor.position < token.endPositionBeforeTrailingTrivia
+            else { return false }
             switch token.tokenKind {
-            case .stringSegment, .regexLiteralPattern: continue
+            case .stringSegment, .regexLiteralPattern: return false
             default: break
             }
-
-            // Keyboards can omit the emoji presentation selector.
-            let label = Character("\(digit)\u{FE0F}\u{20E3}")
-            guard !cursors.contains(where: { $0.label == label }) else {
-                throw CompletionError("Cursor \(label) appears twice. Use a different number for each position.")
+            guard seen.insert(cursor.label).inserted else {
+                throw CompletionError(
+                    "Cursor \(cursor.label) appears twice. Use a different placeholder for each position.")
             }
-            cursors.append((index, label))
+            return true
+        }
+        guard !cursors.isEmpty else {
+            let options = defaults ? "1️⃣ or #^HERE^#" : placeholders.joined(separator: " or ")
+            throw CompletionError("Place \(options) at the completion point.")
+        }
+        if defaults && seen.contains(legacy) && seen.count > 1 {
+            throw CompletionError("Use numbered cursors throughout the snippet, or use #^HERE^# on its own.")
         }
         return cursors
     }

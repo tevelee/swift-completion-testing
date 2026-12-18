@@ -38,16 +38,19 @@ public struct Completion: Decodable, Sendable {
     public var isEnumCase: Bool { kind == "source.lang.swift.decl.enumelement" }
 }
 
-/// Queries SourceKit at one numbered cursor such as `1️⃣` or at `#^HERE^#`.
+/// Queries SourceKit at one cursor. Use `1️⃣` or `#^HERE^#` by default, or pass
+/// `placeholders: ["|"]` to select a custom cursor.
 /// Preserves SourceKit’s order and overloads. Use ``assertCompletions`` for several cursors.
 public func completions(
     in source: String,
     mode: CompletionMode? = nil,
+    placeholders: [String]? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = []
 ) throws -> [Completion] {
     let config = Configuration.current
-    let inputs = try CompletionInput.parse(source, imports: config.imports + imports)
+    let inputs = try CompletionInput.parse(
+        source, imports: config.imports + imports, placeholders: placeholders ?? config.placeholders)
     guard inputs.count == 1, let input = inputs.first else {
         throw CompletionError("completions(in:) requires one cursor. Use assertCompletions for multiple cursors.")
     }
@@ -79,7 +82,8 @@ public enum CompletionFormat: Sendable {
 /// Place `1️⃣` at a completion point. Add `2️⃣`, `3️⃣` and so on to check other
 /// positions in the same snippet. Each cursor gets its own section in source order.
 /// Pass `origins: .conflicts` to annotate suggestions from competing declarations.
-/// The single ASCII marker `#^HERE^#` is also supported.
+/// Set `placeholders: ["<tree>", "<route>"]` to replace the inherited cursors.
+/// By default, use ``defaultCompletionPlaceholders`` or the single ASCII marker `#^HERE^#`.
 ///
 /// Omit `matches` on the first run to record the expected suggestions. Use
 /// `matching: \.isStaticMethod` for contextual factories. Pass `record: .never`
@@ -88,6 +92,7 @@ public func assertCompletions(
     _ format: CompletionFormat? = nil,
     origins: CompletionOrigins? = nil,
     mode: CompletionMode? = nil,
+    placeholders: [String]? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = [],
     matching include: (Completion) -> Bool = { _ in true },
@@ -103,7 +108,8 @@ public func assertCompletions(
 ) {
     func snapshot() throws -> String {
         let config = Configuration.current
-        let inputs = try CompletionInput.parse(source(), imports: config.imports + imports)
+        let inputs = try CompletionInput.parse(
+            source(), imports: config.imports + imports, placeholders: placeholders ?? config.placeholders)
         return try inputs.map { input in
             let results = try query(input, mode: mode ?? config.mode, flags: config.flags + flags)
             guard !results.isEmpty else {

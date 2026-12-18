@@ -14,39 +14,47 @@ public enum CompletionMode: Sendable {
 /// Choose whether to write inline snapshots. Supports `.missing`, `.all`, `.failed` and `.never`.
 public typealias CompletionRecording = SnapshotTestingConfiguration.Record
 
+/// The numbered cursors recognized by default. Pass this list to restore or extend the defaults.
+public let defaultCompletionPlaceholders = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "0️⃣"]
+
 struct Configuration: Sendable {
     @TaskLocal static var current = Configuration()
 
     var mode: CompletionMode = .main
     var format: CompletionFormat = .labels
     var origins: CompletionOrigins = .never
+    var placeholders: [String] = defaultCompletionPlaceholders
     var imports: [String] = []
     var flags: [CompletionFlag] = []
     var record: CompletionRecording?
 
     func appending(
-        mode: CompletionMode?, format: CompletionFormat?, origins: CompletionOrigins?, imports: [String],
+        mode: CompletionMode?, format: CompletionFormat?, origins: CompletionOrigins?,
+        placeholders: [String]?, imports: [String],
         flags: [CompletionFlag], record: CompletionRecording?
     ) -> Self {
         Self(
             mode: mode ?? self.mode, format: format ?? self.format, origins: origins ?? self.origins,
+            placeholders: placeholders ?? self.placeholders,
             imports: self.imports + imports, flags: self.flags + flags, record: record ?? self.record
         )
     }
 }
 
-/// Configure all completion queries in a scope. Imports and flags accumulate across nested scopes.
+/// Configure all completion queries in a scope. Imports and flags accumulate. Placeholders replace the inherited list.
 public func withCompletionTesting<T>(
     mode: CompletionMode? = nil,
     format: CompletionFormat? = nil,
     origins: CompletionOrigins? = nil,
+    placeholders: [String]? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = [],
     record: CompletionRecording? = nil,
     operation: () throws -> T
 ) rethrows -> T {
     let config = Configuration.current.appending(
-        mode: mode, format: format, origins: origins, imports: imports, flags: flags, record: record)
+        mode: mode, format: format, origins: origins, placeholders: placeholders, imports: imports, flags: flags,
+        record: record)
     return try Configuration.$current.withValue(config, operation: operation)
 }
 
@@ -55,6 +63,7 @@ public func withCompletionTesting<T>(
     mode: CompletionMode? = nil,
     format: CompletionFormat? = nil,
     origins: CompletionOrigins? = nil,
+    placeholders: [String]? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = [],
     record: CompletionRecording? = nil,
@@ -62,7 +71,8 @@ public func withCompletionTesting<T>(
     operation: () async throws -> T
 ) async rethrows -> T {
     let config = Configuration.current.appending(
-        mode: mode, format: format, origins: origins, imports: imports, flags: flags, record: record)
+        mode: mode, format: format, origins: origins, placeholders: placeholders, imports: imports, flags: flags,
+        record: record)
     return try await Configuration.$current.withValue(config, operation: operation, isolation: isolation)
 }
 
@@ -72,11 +82,14 @@ extension Trait where Self == CompletionTrait {
         mode: CompletionMode? = nil,
         format: CompletionFormat? = nil,
         origins: CompletionOrigins? = nil,
+        placeholders: [String]? = nil,
         imports: [String] = [],
         flags: [CompletionFlag] = [],
         record: CompletionRecording? = nil
     ) -> Self {
-        CompletionTrait(mode: mode, format: format, origins: origins, imports: imports, flags: flags, record: record)
+        CompletionTrait(
+            mode: mode, format: format, origins: origins, placeholders: placeholders, imports: imports, flags: flags,
+            record: record)
     }
 }
 
@@ -86,6 +99,7 @@ public struct CompletionTrait: SuiteTrait, TestTrait, TestScoping {
     let mode: CompletionMode?
     let format: CompletionFormat?
     let origins: CompletionOrigins?
+    let placeholders: [String]?
     let imports: [String]
     let flags: [CompletionFlag]
     let record: CompletionRecording?
@@ -94,7 +108,8 @@ public struct CompletionTrait: SuiteTrait, TestTrait, TestScoping {
         for test: Test, testCase: Test.Case?, performing function: () async throws -> Void
     ) async throws {
         try await withCompletionTesting(
-            mode: mode, format: format, origins: origins, imports: imports, flags: flags, record: record
+            mode: mode, format: format, origins: origins, placeholders: placeholders, imports: imports, flags: flags,
+            record: record
         ) {
             try await function()
         }

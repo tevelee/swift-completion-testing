@@ -20,7 +20,7 @@ Use a directory URL with `.frameworkPath` or `.headerSearchPath`, a file URL wit
 
 ## Share settings
 
-Scope defaults with `@Suite(.completion(...))`, `@Test(.completion(...))` or `withCompletionTesting`. Child tasks inherit the settings. Nested scopes append imports and flags and inherit any omitted format, origin setting, mode or recording policy. A query can override the mode to allow executable statements in a suite of library snippets.
+Scope defaults with `@Suite(.completion(...))`, `@Test(.completion(...))` or `withCompletionTesting`. Child tasks inherit the settings. Nested scopes append imports and flags and inherit any omitted format, origin setting, placeholder list, mode or recording policy. A query can override the mode to allow executable statements in a suite of library snippets.
 
 ```swift
 @Suite(.completion(mode: .library, record: .never))
@@ -32,6 +32,20 @@ struct TransportTests {
     }
 }
 ```
+
+## Choose placeholders for a suite
+
+```swift
+@Suite(.completion(placeholders: ["|"]))
+struct OptionsTests {
+    @Test func choices() throws {
+        let options = try completions(in: "let value: Double = .|")
+        #expect(!options.isEmpty)
+    }
+}
+```
+
+An explicit `placeholders` argument replaces the inherited list. Use `placeholders: defaultCompletionPlaceholders` to restore the numbered emoji or `placeholders: defaultCompletionPlaceholders + ["|"]` to add a marker. Choose unique single-line strings. If two placeholders start at the same position, the longer one wins.
 
 ## Control recording
 
