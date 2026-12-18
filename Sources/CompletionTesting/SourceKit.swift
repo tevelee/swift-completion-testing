@@ -73,7 +73,9 @@ private func quoted(_ value: some Encodable) throws -> String {
     return try String(decoding: encoder.encode(value), as: UTF8.self)
 }
 
-func query(_ input: CompletionInput, mode: CompletionMode, flags: [CompletionFlag]) throws -> [Completion] {
+func query(
+    _ input: CompletionInput, mode: CompletionMode, flags: [CompletionFlag], requireResults: Bool = false
+) throws -> [Completion] {
     let toolchain = try Toolchain.current.get()
     let files = FileManager.default
     let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -90,7 +92,13 @@ func query(_ input: CompletionInput, mode: CompletionMode, flags: [CompletionFla
         key.compilerargs: \(try quoted(arguments))
         """
     let response: Response = try send(yaml)
-    return resolvingDeclarationTypes(response.results)
+    if requireResults && response.results.isEmpty {
+        throw CompletionError(
+            "SourceKit returned no suggestions at \(input.marker). Check imports, compiler flags and cursor placement."
+        )
+    }
+    let matches = input.prefix.isEmpty ? response.results : response.results.filter { $0.name.hasPrefix(input.prefix) }
+    return resolvingDeclarationTypes(matches)
 }
 
 private func send<Value: Decodable>(_ yaml: String) throws -> Value {

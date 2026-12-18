@@ -40,6 +40,7 @@ public struct Completion: Decodable, Sendable {
 
 /// Queries SourceKit at one cursor. Use `1️⃣` by default, or pass
 /// `placeholders: ["|"]` to select a custom cursor.
+/// A partial word such as `fu1️⃣` selects names beginning with that text.
 /// Preserves SourceKit’s order and overloads. Use ``assertCompletions`` for several cursors.
 public func completions(
     in source: String,
@@ -84,6 +85,7 @@ public enum CompletionFormat: Sendable {
 ///
 /// Place `1️⃣` at a completion point. Add `2️⃣`, `3️⃣` and so on to check other
 /// positions in the same snippet. Each cursor gets its own section in source order.
+/// Type a partial name before a cursor to select suggestions with that prefix.
 /// Pass `origins: .conflicts` to annotate suggestions from competing declarations.
 /// Set `placeholders: ["<tree>", "<route>"]` to replace the inherited cursors.
 /// Extend ``defaultCompletionPlaceholders`` to keep the numbered cursors alongside custom ones.
@@ -114,12 +116,8 @@ public func assertCompletions(
         let inputs = try CompletionInput.parse(
             source(), imports: config.imports + imports, placeholders: placeholders ?? config.placeholders)
         return try inputs.map { input in
-            let results = try query(input, mode: mode ?? config.mode, flags: config.flags + flags)
-            guard !results.isEmpty else {
-                throw CompletionError(
-                    "SourceKit returned no suggestions at \(input.marker). Check imports, compiler flags and cursor placement."
-                )
-            }
+            let results = try query(
+                input, mode: mode ?? config.mode, flags: config.flags + flags, requireResults: true)
             let lines = (origins ?? config.origins).lines(for: results.filter(include), format: format ?? config.format)
             let body = lines.isEmpty ? "(none)" : lines.sorted().joined(separator: "\n")
             return inputs.count == 1 ? body : "\(input.marker)\n\(body)"

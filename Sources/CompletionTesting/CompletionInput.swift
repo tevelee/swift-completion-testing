@@ -7,6 +7,7 @@ struct CompletionInput {
     let marker: String
     let source: String
     let offset: Int
+    let prefix: String
 
     static func parse(
         _ source: String, imports: [String], placeholders: [String] = defaultCompletionPlaceholders
@@ -29,7 +30,7 @@ struct CompletionInput {
                 start = cursor.range.upperBound
             }
             client += source[start...]
-            return Self(marker: selected.label, source: client, offset: offset)
+            return Self(marker: selected.label, source: client, offset: offset, prefix: selected.prefix)
         }
     }
 
@@ -37,6 +38,7 @@ struct CompletionInput {
         let range: Range<String.Index>
         let label: String
         let position: AbsolutePosition
+        var prefix = ""
     }
 
     private static let alternateKeycaps: [String: String] = {
@@ -102,21 +104,34 @@ struct CompletionInput {
         let (masked, candidates) = try locateCandidates(in: source, spellings: spellings(for: placeholders))
         let tree = Parser.parse(source: masked)
         var seen: Set<String> = []
-        let cursors = try candidates.filter { cursor in
+        var lastPosition: AbsolutePosition?
+        let cursors = try candidates.compactMap { cursor -> Cursor? in
             // Comments are trivia. A placeholder inside a string or regex is sample data.
             guard let token = tree.token(at: cursor.position),
                 token.positionAfterSkippingLeadingTrivia <= cursor.position,
                 cursor.position < token.endPositionBeforeTrailingTrivia
-            else { return false }
+            else { return nil }
             switch token.tokenKind {
-            case .stringSegment, .regexLiteralPattern: return false
+            case .stringSegment, .regexLiteralPattern: return nil
             default: break
             }
             guard seen.insert(cursor.label).inserted else {
                 throw CompletionError(
                     "Cursor \(cursor.label) appears twice. Use a different placeholder for each position.")
             }
-            return true
+            // The mask joins a partial word into one Swift token. Query at the start of
+            // that token, preserving punctuation such as ".", "@" and argument delimiters.
+            let start = token.positionAfterSkippingLeadingTrivia
+            if let lastPosition, lastPosition >= start {
+                throw CompletionError("Use only one cursor per identifier.")
+            }
+            lastPosition = cursor.position
+            guard case .identifier = token.tokenKind, start < cursor.position else { return cursor }
+            let count = cursor.position.utf8Offset - start.utf8Offset
+            let lower = source.utf8.index(cursor.range.lowerBound, offsetBy: -count)
+            return Cursor(
+                range: lower..<cursor.range.upperBound, label: cursor.label, position: cursor.position,
+                prefix: String(source[lower..<cursor.range.lowerBound]))
         }
         guard !cursors.isEmpty else {
             throw CompletionError("Expected a completion placeholder such as \(placeholders[0]).")
