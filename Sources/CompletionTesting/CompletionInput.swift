@@ -8,16 +8,18 @@ struct CompletionInput {
     let source: String
     let offset: Int
     let prefix: String
+    let matching: CompletionPrefix
 
     static func parse(
-        _ source: String, imports: [String], placeholders: [String] = defaultCompletionPlaceholders
+        _ source: String, imports: [String], prefix matching: CompletionPrefix = .literal,
+        placeholders: [String] = defaultCompletionPlaceholders
     ) throws -> [Self] {
-        let prefix = imports.map { "import \($0)\n" }.joined()
-        let cursors = try cursors(in: source, placeholders: placeholders)
+        let preamble = imports.map { "import \($0)\n" }.joined()
+        let cursors = try cursors(in: source, placeholders: placeholders, detectPrefix: matching != .disabled)
 
         // Keep the surrounding calls parseable while completing each position independently.
         return cursors.map { selected in
-            var client = prefix
+            var client = preamble
             var start = source.startIndex
             var offset = 0
             for cursor in cursors {
@@ -30,7 +32,8 @@ struct CompletionInput {
                 start = cursor.range.upperBound
             }
             client += source[start...]
-            return Self(marker: selected.label, source: client, offset: offset, prefix: selected.prefix)
+            return Self(
+                marker: selected.label, source: client, offset: offset, prefix: selected.prefix, matching: matching)
         }
     }
 
@@ -100,7 +103,7 @@ struct CompletionInput {
         return (masked, candidates)
     }
 
-    private static func cursors(in source: String, placeholders: [String]) throws -> [Cursor] {
+    private static func cursors(in source: String, placeholders: [String], detectPrefix: Bool) throws -> [Cursor] {
         let (masked, candidates) = try locateCandidates(in: source, spellings: spellings(for: placeholders))
         let tree = Parser.parse(source: masked)
         var seen: Set<String> = []
@@ -119,6 +122,7 @@ struct CompletionInput {
                 throw CompletionError(
                     "Cursor \(cursor.label) appears twice. Use a different placeholder for each position.")
             }
+            guard detectPrefix else { return cursor }
             // The mask joins a partial word into one Swift token. Query at the start of
             // that token, preserving punctuation such as ".", "@" and argument delimiters.
             let start = token.positionAfterSkippingLeadingTrivia

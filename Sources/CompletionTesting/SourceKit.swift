@@ -85,20 +85,50 @@ func query(
     try input.source.write(to: file, atomically: true, encoding: .utf8)
 
     let arguments = [file.path] + toolchain.arguments + mode.arguments + flags.flatMap(\.arguments)
-    let yaml = """
-        key.request: source.request.codecomplete
-        key.sourcefile: \(try quoted(file.path))
+    let path = try quoted(file.path)
+    let context = """
+        key.sourcefile: \(path)
         key.offset: \(input.offset)
         key.compilerargs: \(try quoted(arguments))
         """
-    let response: Response = try send(yaml)
-    if requireResults && response.results.isEmpty {
-        throw CompletionError(
-            "SourceKit returned no suggestions at \(input.marker). Check imports, compiler flags and cursor placement."
-        )
+    func unfiltered() throws -> [Completion] {
+        let response: Response = try send("key.request: source.request.codecomplete\n" + context)
+        if requireResults && response.results.isEmpty {
+            throw CompletionError(
+                "SourceKit returned no suggestions at \(input.marker). Check imports, compiler flags and cursor placement."
+            )
+        }
+        return response.results
     }
-    let matches = input.prefix.isEmpty ? response.results : response.results.filter { $0.name.hasPrefix(input.prefix) }
+
+    let matches: [Completion]
+    if input.prefix.isEmpty {
+        matches = try unfiltered()
+    } else if input.matching == .fuzzy {
+        matches = try fuzzyMatches(input.prefix, context: context, path: path)
+        // An assertion can record no matches only at a valid completion point.
+        if requireResults && matches.isEmpty { _ = try unfiltered() }
+    } else {
+        matches = try unfiltered().filter { $0.name.hasPrefix(input.prefix) }
+    }
     return resolvingDeclarationTypes(matches)
+}
+
+private func fuzzyMatches(_ text: String, context: String, path: String) throws -> [Completion] {
+    // SourceKit only applies filtertext to a completion session. Each request owns
+    // a unique temporary path, so concurrent tests never share a session.
+    let session = "key.name: \(path)\n" + context
+    let open = """
+        key.request: source.request.codecomplete.open
+        \(session)
+        key.codecomplete.options: { key.codecomplete.filtertext: \(try quoted(text)) }
+        """
+    struct Closed: Decodable {}
+    defer {
+        let _: Closed? = try? send("key.request: source.request.codecomplete.close\n" + session)
+    }
+    let response: Response = try send(open)
+    return response.results
 }
 
 private func send<Value: Decodable>(_ yaml: String) throws -> Value {

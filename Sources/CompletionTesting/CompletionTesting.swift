@@ -41,17 +41,20 @@ public struct Completion: Decodable, Sendable {
 /// Queries SourceKit at one cursor. Use `1️⃣` by default, or pass
 /// `placeholders: ["|"]` to select a custom cursor.
 /// A partial word such as `fu1️⃣` selects names beginning with that text.
+/// Use `prefix: .fuzzy` for SourceKit matching or `.disabled` to leave partial words intact.
 /// Preserves SourceKit’s order and overloads. Use ``assertCompletions`` for several cursors.
 public func completions(
     in source: String,
     mode: CompletionMode? = nil,
+    prefix: CompletionPrefix? = nil,
     placeholders: [String]? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = []
 ) throws -> [Completion] {
     let config = Configuration.current
     let inputs = try CompletionInput.parse(
-        source, imports: config.imports + imports, placeholders: placeholders ?? config.placeholders)
+        source, imports: config.imports + imports, prefix: prefix ?? config.prefix,
+        placeholders: placeholders ?? config.placeholders)
     guard inputs.count == 1, let input = inputs.first else {
         throw CompletionError("completions(in:) requires one cursor. Use assertCompletions for multiple cursors.")
     }
@@ -86,6 +89,7 @@ public enum CompletionFormat: Sendable {
 /// Place `1️⃣` at a completion point. Add `2️⃣`, `3️⃣` and so on to check other
 /// positions in the same snippet. Each cursor gets its own section in source order.
 /// Type a partial name before a cursor to select suggestions with that prefix.
+/// Choose `prefix: .fuzzy` to use SourceKit's matching before the `matching` predicate.
 /// Pass `origins: .conflicts` to annotate suggestions from competing declarations.
 /// Set `placeholders: ["<tree>", "<route>"]` to replace the inherited cursors.
 /// Extend ``defaultCompletionPlaceholders`` to keep the numbered cursors alongside custom ones.
@@ -97,6 +101,7 @@ public func assertCompletions(
     _ format: CompletionFormat? = nil,
     origins: CompletionOrigins? = nil,
     mode: CompletionMode? = nil,
+    prefix: CompletionPrefix? = nil,
     placeholders: [String]? = nil,
     imports: [String] = [],
     flags: [CompletionFlag] = [],
@@ -114,7 +119,8 @@ public func assertCompletions(
     func snapshot() throws -> String {
         let config = Configuration.current
         let inputs = try CompletionInput.parse(
-            source(), imports: config.imports + imports, placeholders: placeholders ?? config.placeholders)
+            source(), imports: config.imports + imports, prefix: prefix ?? config.prefix,
+            placeholders: placeholders ?? config.placeholders)
         return try inputs.map { input in
             let results = try query(
                 input, mode: mode ?? config.mode, flags: config.flags + flags, requireResults: true)
