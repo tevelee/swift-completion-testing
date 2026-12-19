@@ -48,7 +48,7 @@ public struct Completion: Decodable, Sendable {
 /// `placeholders: ["|"]` to select a custom cursor.
 /// A partial word such as `fu1️⃣` selects names beginning with that text.
 /// Use `prefix: .fuzzy` for SourceKit matching or `.disabled` to leave partial words intact.
-/// Preserves SourceKit’s order and overloads. Use ``assertCompletions`` for several cursors.
+/// Preserves SourceKit’s order and overloads. Use `assertCompletions` for several cursors.
 public func completions(
     in source: String,
     mode: CompletionMode? = nil,
@@ -99,7 +99,7 @@ public enum CompletionFormat: Sendable {
     }
 }
 
-/// Records or checks sorted, unique suggestions at one or more cursors.
+/// Records or checks distinct suggestions at one or more cursors.
 ///
 /// By default, overloads share one entry per base name. Pass `.labels` or `.signatures`
 /// to include more detail, or set a format on the enclosing suite.

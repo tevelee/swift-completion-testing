@@ -32,14 +32,14 @@ Adding `func invite(username: String)` changes what callers discover, even if ev
 +username:
 ```
 
-[Get started](#getting-started) · [Compare two positions](#compare-two-positions) · [Test a prefix](#test-a-prefix) · [Choose snapshot detail](#choose-snapshot-detail) · [Find conflicting declarations](#find-conflicting-declarations)
+[Get started](#getting-started) · [Compare completions](#compare-what-becomes-available) · [Compare builds](#compare-build-configurations) · [Exclude suggestions](#rule-out-unwanted-suggestions) · [Test a prefix](#test-a-prefix) · [Choose snapshot detail](#choose-snapshot-detail)
 
 ## Getting started
 
 Use Swift 6.2 or newer on a macOS or Linux host with SourceKit installed. Add the package to your manifest.
 
 ```swift
-.package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.4.0")
+.package(url: "https://github.com/tevelee/swift-completion-testing.git", from: "0.5.0")
 ```
 
 Add the product alongside the library under test in your test target’s dependencies.
@@ -104,6 +104,78 @@ A draft can be sent. A sent message has a receipt. Both have a subject. Check bo
 A single cursor produces a plain list. Multiple cursors label their own sections in source order. The predicate above keeps declarations on `Message`, so the snapshot includes both properties and methods and skips the `self` keyword.
 
 Use a different keycap from `0️⃣` through `9️⃣` at each position. Keycaps inside comments, string text and regex literals stay intact. For each query, the other positions become editor placeholders. Use separate snippets when one position needs a concrete choice at another.
+
+## Compare what becomes available
+
+Does a stronger generic constraint unlock the right associated types? `assertCompletionDifference` compares two cursors in source order. The snapshot shows only what disappears (`-`) and what appears (`+`).
+
+```swift
+@Test func graphCapabilities() {
+    assertCompletionDifference(imports: ["Graphs"], matching: .associatedTypes) {
+        """
+        func basic<G: Graph>(_ graph: G, _: G.1️⃣) {}
+        func richer<G: IncidenceGraph>(_ graph: G, _: G.2️⃣) {}
+        """
+    } matches: {
+        "+ OutgoingEdges"
+    }
+}
+```
+
+Both positions offer `VertexDescriptor` and `EdgeDescriptor`. Only `IncidenceGraph` adds `OutgoingEdges`. The example uses [Swift Graphs](https://github.com/tevelee/swift-graphs). Choose `.signatures` to catch changed overloads, or `origins: .always` to catch a change of declaring protocol. Identical results produce `(no changes)`.
+
+## Compare build configurations
+
+Use one cursor with `from:` or `to:` to compare the same call site under different compiler settings. An omitted side inherits the shared settings.
+
+```swift
+@Test func experimentalDelivery() {
+    assertCompletionDifference(to: .init(flags: [.define("EXPRESS")]), matching: .enumCases) {
+        """
+        enum Delivery {
+            case standard
+            #if EXPRESS
+            case express
+            #endif
+        }
+        let method: Delivery = .1️⃣
+        """
+    } matches: {
+        "+ express"
+    }
+}
+```
+
+Each `CompletionEnvironment` can change the snippet’s mode, imports and flags. To compare package traits, build the dependency twice with different traits and supply the two module directories through `.importPath`. [Configuration examples](Sources/CompletionTesting/CompletionTesting.docc/Configuration.md) cover this setup.
+
+## Rule out unwanted suggestions
+
+Use `assertNoCompletions` when unrelated additions should leave a test green. For example, a minimum spanning tree query should never suggest Dijkstra.
+
+```swift
+@Test func spanningTreesExcludeDijkstra() {
+    assertNoCompletions(imports: ["Graphs"], matching: .named("dijkstra")) {
+        """
+        func client(_ graph: WeightedGraph<Int, UInt>) {
+            _ = graph.minimumSpanningTree(using: .1️⃣)
+        }
+        """
+    }
+}
+```
+
+The assertion checks every cursor and reports unexpected signatures and available origins. A missing cursor or an empty unfiltered SourceKit response fails the test.
+
+Use the same filters for snapshots, differences and raw queries.
+
+| To select | Pass to `matching:` |
+| --- | --- |
+| Methods or properties | `.methods`, `.instanceMethods`, `.staticMethods`, `.properties` |
+| Types and cases | `.types`, `.protocols`, `.associatedTypes`, `.enumCases` |
+| Keywords | `.keywords` |
+| One operation or overload | `.named("send")`, `.named("send(to:)")` |
+| A module or declaring type | `.module("Graphs")`, `.declaredBy("Message")` |
+| Combined conditions | `.methods.and(.module("Graphs"))`, `.properties.or(.methods)`, `.not(.keywords)` |
 
 ## Check a type or a local variable
 
@@ -178,15 +250,17 @@ Each cursor has its own prefix. The `matching` predicate runs on the results for
 
 ## Choose snapshot detail
 
-Snapshots filter suggestions first, then sort and deduplicate the rendered lines. Choose how much of each suggestion matters to your test.
+By default, snapshots filter suggestions first, then sort and deduplicate the rendered lines. Choose how much of each suggestion matters to your test.
 
 | Format | Example | What changes the snapshot |
 | --- | --- | --- |
 | `.names` (default) | `limited` | Adding or removing a base name |
 | `.labels` | `limited(to:)` | Changing argument labels |
 | `.signatures` | `limited(to: Int) → Search` | Changing displayed parameter, result or property types |
+| `.insertions` | `limited(to: <#Int#>)` | Changing the proposed call or its placeholders |
+| `.documentation` | `limited(to:) // Caps the search.` | Editing the brief documentation summary |
 
-For example, these overloads share both a base name and an argument label. Only `.signatures` distinguishes the two parameter types.
+For example, these overloads share both a base name and an argument label. The `.signatures` format distinguishes the two parameter types.
 
 ```swift
 @Test func limitTypes() {
@@ -206,6 +280,50 @@ For example, these overloads share both a base name and an argument label. Only 
     }
 }
 ```
+
+## Check insertion text and Quick Help
+
+What happens when someone accepts the suggestion? `.insertions` shows the proposed text with readable editor placeholders. `.documentation` pairs each name with SourceKit’s brief summary.
+
+```swift
+@Test func sendingAMessage() {
+    let source = """
+        struct Message {
+            /// Sends the message.
+            func send(to user: String) {}
+        }
+        Message().1️⃣
+        """
+    assertCompletions(.insertions, matching: .methods) {
+        source
+    } matches: {
+        "send(to: <#String#>)"
+    }
+    assertCompletions(.documentation, matching: .methods) {
+        source
+    } matches: {
+        "send(to:) // Sends the message."
+    }
+}
+```
+
+A missing summary appears as `(no summary)`. Inspect `Completion.insertion` for the raw template, including hidden type metadata, and `Completion.documentation` for the original summary.
+
+## Check the first suggestions
+
+Give `limit` a positive value to preserve SourceKit order at each cursor. This example checks the first fuzzy match for `fu`.
+
+```swift
+@Test func firstKeywordSuggestion() {
+    assertCompletions(prefix: .fuzzy, limit: 1) {
+        "fu1️⃣"
+    } matches: {
+        "func"
+    }
+}
+```
+
+Filtering and duplicate removal happen before the limit, so two overloads count as one entry with `.names`. Without a limit, snapshots keep their usual alphabetical order. SourceKit’s ordering can vary by toolchain and Xcode can reorder suggestions.
 
 ## Test an imported library
 
@@ -339,6 +457,10 @@ Each query removes the active cursor and any detected prefix, writes a temporary
 SourceKit can suggest a declaration even when the completed expression fails to type-check. Xcode can also filter and reorder suggestions. Pin your toolchain when comparing exact output. Use [CompilationTesting](https://github.com/pointfreeco/swift-compilation-testing) for compiler diagnostics.
 
 ## Upgrading
+
+### From 0.4.0
+
+Existing snapshots keep their default ordering and formats. If you switch exhaustively over `CompletionFormat`, handle the new `.insertions` and `.documentation` cases.
 
 ### From 0.3.0
 

@@ -53,6 +53,26 @@ struct OptionsTests {
 
 An explicit `placeholders` argument replaces the inherited list. Use `placeholders: defaultCompletionPlaceholders` to restore the numbered emoji or `placeholders: defaultCompletionPlaceholders + ["|"]` to add a marker. Choose unique single-line strings. If two placeholders start at the same position, the longer one wins.
 
+## Compare two builds of a module
+
+Build the module in two separate directories, for example with different SwiftPM traits. Supply the directories containing the Swift modules. Keep the module being compared out of the shared search paths so each query loads its own build.
+
+```swift
+assertCompletionDifference(
+    .signatures,
+    from: .init(flags: [.importPath(basicModules)]),
+    to: .init(flags: [.importPath(fullModules)]),
+    imports: ["Transport"],
+    matching: .enumCases
+) {
+    "let vehicle: Vehicle = .1️⃣"
+} matches: {
+    "+ ferry → Vehicle"
+}
+```
+
+The snippet runs once per environment. Imports and flags append to shared settings. Each side can override the mode. A `.define` flag applies to declarations in the snippet. Package traits take effect when the dependency is built.
+
 ## Control recording
 
 The default follows InlineSnapshotTesting. Choose an explicit policy when a suite needs to control file edits.

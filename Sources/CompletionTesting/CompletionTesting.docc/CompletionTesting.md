@@ -36,7 +36,11 @@ Write a partial identifier before the cursor to filter suggestions. For example,
 
 Raw queries accept only a single position.
 
-Snapshots sort and deduplicate the selected entries. Query the raw results if order or overload counts matter. Xcode can apply additional filters to SourceKit results.
+Use `.insertions` to inspect editor placeholders and `.documentation` to compare brief summaries. Use ``CompletionFilter`` to select declarations by kind or origin. Pass `limit: 3` to check the first three distinct suggestions in SourceKit order.
+
+Compare two positions with `assertCompletionDifference`. To compare a single position under two compiler configurations, pass a ``CompletionEnvironment`` to `from:` or `to:`. Use `assertNoCompletions` to forbid specific suggestions without snapshotting every option.
+
+By default, snapshots sort and deduplicate the selected entries. Query the raw results if order or overload counts matter. Xcode can apply additional filters to SourceKit results.
 
 Set `origins: .conflicts` to show the declaring types or protocols when different scopes offer the same suggestion. For example, `search(limit:) // Unweighted, Weighted` means that two declarations contributed to the recorded line. Choose `.always` for every available origin or `.never` to omit the comments. Inspect ``Completion/declaringType`` for the enclosing type of an individual suggestion.
 
@@ -44,10 +48,17 @@ Set `origins: .conflicts` to show the declaring types or protocols when differen
 
 ### Checking suggestions
 
-- ``assertCompletions``
-- ``completions(in:mode:prefix:placeholders:imports:flags:)``
+- ``assertCompletions(_:origins:mode:prefix:placeholders:imports:flags:limit:matching:message:record:of:matches:fileID:file:function:line:column:)-5uva0``
+- ``assertCompletions(_:origins:mode:prefix:placeholders:imports:flags:limit:matching:message:record:of:matches:fileID:file:function:line:column:)-6wd4o``
+- ``completions(in:mode:prefix:placeholders:imports:flags:matching:)``
 - ``Completion``
 - ``CompletionFormat``
+- ``CompletionFilter``
+- ``CompletionEnvironment``
+- ``assertCompletionDifference(_:from:to:origins:mode:prefix:placeholders:imports:flags:matching:message:record:of:matches:fileID:file:function:line:column:)-43xzc``
+- ``assertCompletionDifference(_:from:to:origins:mode:prefix:placeholders:imports:flags:matching:message:record:of:matches:fileID:file:function:line:column:)-4or2o``
+- ``assertNoCompletions(mode:prefix:placeholders:imports:flags:matching:message:sourceLocation:of:)-5oext``
+- ``assertNoCompletions(mode:prefix:placeholders:imports:flags:matching:message:sourceLocation:of:)-86gm2``
 - ``CompletionOrigins``
 - ``CompletionPrefix``
 - ``defaultCompletionPlaceholders``
